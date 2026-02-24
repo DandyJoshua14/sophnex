@@ -3,8 +3,27 @@
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import { formatCurrency } from '$lib/invoice/currency';
+	import { toast } from '$lib/stores/toast';
+	import { goto } from '$app/navigation';
+	import { onMount } from 'svelte';
 
 	let { data } = $props();
+
+	onMount(() => {
+		const added = $page.url.searchParams.get('added') === '1';
+		const updated = $page.url.searchParams.get('updated') === '1';
+		if (added) {
+			toast.success('Staff member added successfully');
+		} else if (updated) {
+			toast.success('Staff member updated successfully');
+		}
+		if (added || updated) {
+			const url = new URL($page.url);
+			url.searchParams.delete('added');
+			url.searchParams.delete('updated');
+			goto(url.pathname + url.search, { replaceState: true });
+		}
+	});
 
 	function buildUrl(params: Record<string, string>) {
 		const u = new URL($page.url);

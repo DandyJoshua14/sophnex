@@ -22,13 +22,16 @@ export async function load(event: RequestEvent) {
 			to: to || undefined,
 			search: search?.trim() || undefined
 		});
-		const invoiceIds = [...new Set((payments ?? []).map((p) => p.invoice_id))];
+		const invoiceIds = [...new Set((payments ?? []).map((p) => p.invoice_id).filter(Boolean) as string[])];
 		let invoiceNames: Record<string, string> = {};
 		if (invoiceIds.length > 0) {
 			const { data: invRows } = await supabase.from('invoices').select('id, client_name').in('id', invoiceIds);
 			invoiceNames = Object.fromEntries((invRows ?? []).map((r: { id: string; client_name: string | null }) => [r.id, r.client_name ?? '—']));
 		}
-		const paymentsWithNames = (payments ?? []).map((p) => ({ ...p, invoice_client_name: invoiceNames[p.invoice_id] ?? '—' }));
+		const paymentsWithNames = (payments ?? []).map((p) => ({
+			...p,
+			invoice_client_name: p.invoice_id ? (invoiceNames[p.invoice_id] ?? '—') : 'General'
+		}));
 		return {
 			payments: paymentsWithNames,
 			total,

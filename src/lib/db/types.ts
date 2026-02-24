@@ -1,7 +1,7 @@
 /** Payment row (table: payments) */
 export interface PaymentRecord {
 	id: string;
-	invoice_id: string;
+	invoice_id: string | null;
 	amount: number;
 	payment_method: string | null;
 	payment_date: string | null;

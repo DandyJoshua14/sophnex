@@ -2,6 +2,6 @@ import type { RequestEvent } from '@sveltejs/kit';
 
 export async function load(event: RequestEvent) {
 	return {
-		loggedIn: !!event.locals.session
+		loggedIn: !!event.locals.user
 	};
 }

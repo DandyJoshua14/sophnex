@@ -8,6 +8,7 @@
 	let { data } = $props();
 
 	let addModalOpen = $state(false);
+	let addPaymentType = $state<'invoice' | 'general'>('invoice');
 	let addAmount = $state('');
 	let addInvoiceId = $state('');
 	let addMethod = $state('Bank Transfer');
@@ -61,23 +62,33 @@
 
 	async function submitPayment() {
 		addError = '';
-		const invId = addInvoiceId.trim() || (invoiceSearchQuery.trim().split(' – ')[0] ?? '').trim();
 		const amount = parseFloat(addAmount);
-		if (!invId || isNaN(amount) || amount <= 0) {
-			addError = 'Select or enter an invoice and a valid amount.';
+		if (isNaN(amount) || amount <= 0) {
+			addError = 'Enter a valid amount greater than zero.';
 			return;
+		}
+		if (addPaymentType === 'invoice') {
+			const invId = addInvoiceId.trim() || (invoiceSearchQuery.trim().split(' – ')[0] ?? '').trim();
+			if (!invId) {
+				addError = 'Select or enter an invoice for invoice payments.';
+				return;
+			}
 		}
 		addSubmitting = true;
 		try {
+			const payload: { payment_type: 'invoice' | 'general'; invoice_id?: string; amount: number; payment_method?: string; notes?: string } = {
+				payment_type: addPaymentType,
+				amount,
+				payment_method: addMethod || undefined,
+				notes: addNotes || undefined
+			};
+			if (addPaymentType === 'invoice') {
+				payload.invoice_id = addInvoiceId.trim() || (invoiceSearchQuery.trim().split(' – ')[0] ?? '').trim();
+			}
 			const res = await fetch('/dashboard/payments/add', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({
-					invoice_id: invId,
-					amount,
-					payment_method: addMethod || undefined,
-					notes: addNotes || undefined
-				})
+				body: JSON.stringify(payload)
 			});
 			const j = await res.json().catch(() => ({}));
 			if (res.ok) {
@@ -85,6 +96,7 @@
 				addModalOpen = false;
 				addAmount = addInvoiceId = addNotes = invoiceSearchQuery = '';
 				addMethod = 'Bank Transfer';
+				addPaymentType = 'invoice';
 				invoiceSuggestions = [];
 				await import('$app/navigation').then(({ invalidateAll }) => invalidateAll());
 			} else {
@@ -155,7 +167,11 @@
 							<td class="px-4 py-3 text-[var(--text-secondary)]">{pay.payment_date ? new Date(pay.payment_date).toLocaleDateString() : '—'}</td>
 							<td class="px-4 py-3">
 								<div class="font-medium text-[var(--text-primary)]">{(pay as { invoice_client_name?: string }).invoice_client_name ?? '—'}</div>
-								<a href="/invoice/{pay.invoice_id}" class="text-sm text-[var(--brand)] hover:underline">{pay.invoice_id}</a>
+								{#if pay.invoice_id}
+									<a href="/invoice/{pay.invoice_id}" class="text-sm text-[var(--brand)] hover:underline">{pay.invoice_id}</a>
+								{:else}
+									<span class="text-sm text-[var(--text-muted)]">—</span>
+								{/if}
 							</td>
 							<td class="px-4 py-3 text-right tabular-nums font-semibold text-emerald-700">{formatCurrency(pay.amount ?? 0)}</td>
 							<td class="px-4 py-3 text-[var(--text-secondary)]">{pay.payment_method ?? '—'}</td>
@@ -187,39 +203,53 @@
 		{#if addError}
 			<div class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800" role="alert">{addError}</div>
 		{/if}
-		<div class="relative">
-			<label for="add-invoice-search" class="mb-1 block text-sm font-medium text-[var(--text-secondary)]">Invoice (type to search by ID or client name)</label>
-			<input
-				id="add-invoice-search"
-				type="text"
-				bind:value={invoiceSearchQuery}
-				oninput={onInvoiceInput}
-				onfocus={() => invoiceSuggestions.length > 0 && (invoiceSuggestionsOpen = true)}
-				placeholder="e.g. INV-240226-01 or client name"
-				class="w-full rounded-xl border border-[var(--border)] px-3 py-2 text-sm shadow-[var(--shadow-sm)]"
-				autocomplete="off"
-				required
-			/>
-			{#if invoiceSuggestionsOpen && invoiceSuggestions.length > 0}
-				<ul class="absolute z-10 mt-1 max-h-48 w-full overflow-auto rounded-xl border border-[var(--border)] bg-white py-1 shadow-lg" role="listbox">
-					{#each invoiceSuggestions as inv}
-						<li>
-							<button
-								type="button"
-								role="option"
-								aria-selected="false"
-								onclick={() => selectInvoice(inv)}
-								class="w-full px-3 py-2 text-left text-sm hover:bg-[var(--brand-muted)]"
-							>
-								<span class="font-medium text-[var(--text-primary)]">{inv.id}</span>
-								<span class="text-[var(--text-muted)]"> – {inv.client_name}</span>
-								<span class="block text-xs text-[var(--text-muted)]">Remaining: {formatCurrency(inv.remaining)}</span>
-							</button>
-						</li>
-					{/each}
-				</ul>
-			{/if}
-		</div>
+		<fieldset>
+			<legend class="mb-2 block text-sm font-medium text-[var(--text-secondary)]">Payment type</legend>
+			<div class="flex gap-4">
+				<label class="flex cursor-pointer items-center gap-2">
+					<input type="radio" name="add-payment-type" value="invoice" bind:group={addPaymentType} class="rounded border-[var(--border)]" />
+					<span class="text-sm text-[var(--text-primary)]">Invoice payment</span>
+				</label>
+				<label class="flex cursor-pointer items-center gap-2">
+					<input type="radio" name="add-payment-type" value="general" bind:group={addPaymentType} class="rounded border-[var(--border)]" />
+					<span class="text-sm text-[var(--text-primary)]">General payment</span>
+				</label>
+			</div>
+		</fieldset>
+		{#if addPaymentType === 'invoice'}
+			<div class="relative">
+				<label for="add-invoice-search" class="mb-1 block text-sm font-medium text-[var(--text-secondary)]">Invoice (type to search by ID or client name)</label>
+				<input
+					id="add-invoice-search"
+					type="text"
+					bind:value={invoiceSearchQuery}
+					oninput={onInvoiceInput}
+					onfocus={() => invoiceSuggestions.length > 0 && (invoiceSuggestionsOpen = true)}
+					placeholder="e.g. INV-240226-01 or client name"
+					class="w-full rounded-xl border border-[var(--border)] px-3 py-2 text-sm shadow-[var(--shadow-sm)]"
+					autocomplete="off"
+				/>
+				{#if invoiceSuggestionsOpen && invoiceSuggestions.length > 0}
+					<ul class="absolute z-10 mt-1 max-h-48 w-full overflow-auto rounded-xl border border-[var(--border)] bg-white py-1 shadow-lg" role="listbox">
+						{#each invoiceSuggestions as inv}
+							<li>
+								<button
+									type="button"
+									role="option"
+									aria-selected="false"
+									onclick={() => selectInvoice(inv)}
+									class="w-full px-3 py-2 text-left text-sm hover:bg-[var(--brand-muted)]"
+								>
+									<span class="font-medium text-[var(--text-primary)]">{inv.id}</span>
+									<span class="text-[var(--text-muted)]"> – {inv.client_name}</span>
+									<span class="block text-xs text-[var(--text-muted)]">Remaining: {formatCurrency(inv.remaining)}</span>
+								</button>
+							</li>
+						{/each}
+					</ul>
+				{/if}
+			</div>
+		{/if}
 		<div>
 			<label for="add-amount" class="mb-1 block text-sm font-medium text-[var(--text-secondary)]">Amount</label>
 			<input id="add-amount" type="number" step="0.01" min="0" bind:value={addAmount} class="w-full rounded-xl border border-[var(--border)] px-3 py-2 text-sm shadow-[var(--shadow-sm)]" required />

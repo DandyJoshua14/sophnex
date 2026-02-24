@@ -3,7 +3,7 @@ import type { RequestEvent } from '@sveltejs/kit';
 
 export async function load(event: RequestEvent) {
 	// If already logged in, redirect to dashboard (or redirect param)
-	if (event.locals.session) {
+	if (event.locals.user) {
 		const redirectTo = event.url.searchParams.get('redirect') || '/dashboard';
 		throw redirect(303, redirectTo);
 	}

@@ -1,6 +1,33 @@
 <script lang="ts">
 	let { data } = $props();
 	const staff = $derived(data.staff);
+
+	/** Format numeric string with commas; allows one decimal part. */
+	function formatSalaryDisplay(val: string): string {
+		const cleaned = val.replace(/[^\d.]/g, '');
+		const parts = cleaned.split('.');
+		const intPart = (parts[0] ?? '').replace(/^0+(?=\d)/, '') || '0';
+		const decPart = parts[1];
+		const formattedInt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+		if (decPart !== undefined) return formattedInt + '.' + decPart.slice(0, 2);
+		return formattedInt;
+	}
+
+	const initialSalaryDisplay = $derived(
+		staff?.salary != null ? formatSalaryDisplay(String(staff.salary)) : ''
+	);
+
+	let salaryDisplay = $state('');
+
+	function onSalaryInput(e: Event) {
+		const el = e.target as HTMLInputElement;
+		const raw = el.value.replace(/,/g, '');
+		const allowed = raw.replace(/[^\d.]/g, '');
+		const parts = allowed.split('.');
+		const intPart = parts[0] ?? '';
+		const decPart = parts.length > 1 ? '.' + (parts[1] ?? '').slice(0, 2) : '';
+		salaryDisplay = formatSalaryDisplay(intPart + decPart);
+	}
 </script>
 
 <svelte:head>
@@ -12,7 +39,10 @@
 	<a href="/dashboard/staff" class="text-[var(--brand)] underline hover:no-underline">Back</a>
 {:else}
 	<div class="max-w-xl space-y-4">
-		<h1 class="text-2xl font-bold tracking-tight text-[var(--text-primary)]">Edit staff</h1>
+		<div class="flex items-center gap-3">
+			<a href="/dashboard/staff/{staff.id}" class="rounded-lg p-1.5 text-[var(--text-muted)] transition-colors hover:bg-[var(--brand-muted)] hover:text-[var(--text-primary)]" aria-label="Back to staff">←</a>
+			<h1 class="text-2xl font-bold tracking-tight text-[var(--text-primary)]">Edit staff</h1>
+		</div>
 		<form method="POST" action="?/update" class="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] p-6 shadow-[var(--shadow)]">
 			<input type="hidden" name="id" value={staff.id} />
 			<div>
@@ -33,7 +63,17 @@
 			</div>
 			<div>
 				<label for="salary" class="mb-1 block text-sm font-medium text-[var(--text-secondary)]">Salary</label>
-				<input id="salary" name="salary" type="number" step="0.01" min="0" value={staff.salary ?? ''} class="w-full rounded-xl border border-[var(--border)] px-3 py-2 text-sm shadow-[var(--shadow-sm)]" />
+				<input
+					id="salary"
+					name="salary"
+					type="text"
+					inputmode="decimal"
+					autocomplete="off"
+					value={salaryDisplay || initialSalaryDisplay}
+					class="w-full rounded-xl border border-[var(--border)] px-3 py-2 text-sm tabular-nums shadow-[var(--shadow-sm)]"
+					oninput={onSalaryInput}
+				/>
+				<p class="mt-1 text-xs text-[var(--text-muted)]">Commas are added as you type.</p>
 			</div>
 			<div>
 				<label for="employment_type" class="mb-1 block text-sm font-medium text-[var(--text-secondary)]">Employment type</label>

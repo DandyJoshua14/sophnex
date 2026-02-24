@@ -13,13 +13,19 @@ export const handle: Handle = async ({ event, resolve }) => {
 
 	const supabase = createClient(event);
 	const {
-		data: { session }
-	} = await supabase.auth.getSession();
+		data: { user },
+		error
+	} = await supabase.auth.getUser();
 
-	event.locals.session = session ?? null;
-	event.locals.user = session?.user ?? null;
+	if (error) {
+		event.locals.session = null;
+		event.locals.user = null;
+	} else {
+		event.locals.user = user ?? null;
+		event.locals.session = null; // Prefer getUser(); session not populated when using getUser()
+	}
 
-	if (!isPublic && !session) {
+	if (!isPublic && !event.locals.user) {
 		throw redirect(303, '/login?redirect=' + encodeURIComponent(pathname));
 	}
 

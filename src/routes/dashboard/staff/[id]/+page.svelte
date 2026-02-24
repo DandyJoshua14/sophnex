@@ -41,5 +41,31 @@
 				<dd class="font-medium text-[var(--text-primary)]">{data.staff.salary != null ? formatCurrency(data.staff.salary) : '—'}</dd>
 			</div>
 		</dl>
+
+		{#if (data.staffProjects?.length ?? 0) > 0}
+			<div class="rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] p-6 shadow-[var(--shadow)]">
+				<h2 class="mb-4 text-lg font-semibold text-[var(--text-primary)]">Projects</h2>
+				<ul class="space-y-2">
+					{#each data.staffProjects as assignment}
+						<li class="flex items-center justify-between gap-4 rounded-xl border border-[var(--border)] bg-white px-4 py-3">
+							<div>
+								<a href="/dashboard/projects/{assignment.project_id}" class="font-medium text-[var(--brand)] hover:underline">{assignment.project_name ?? 'Unnamed project'}</a>
+								{#if assignment.role}
+									<span class="ml-2 text-sm text-[var(--text-muted)]">· {assignment.role}</span>
+								{/if}
+							</div>
+							{#if assignment.hourly_rate != null}
+								<span class="text-sm tabular-nums text-[var(--text-secondary)]">{formatCurrency(assignment.hourly_rate)}/hr</span>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+			</div>
+		{:else}
+			<div class="rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] p-6 shadow-[var(--shadow)]">
+				<h2 class="mb-2 text-lg font-semibold text-[var(--text-primary)]">Projects</h2>
+				<p class="text-sm text-[var(--text-muted)]">Not assigned to any project yet.</p>
+			</div>
+		{/if}
 	</div>
 {/if}

@@ -64,10 +64,10 @@ export async function getTotalPaidByInvoiceIds(
 
 export async function insertPayment(
 	client: SupabaseClient,
-	row: { invoice_id: string; amount: number; payment_method?: string; payment_date?: string; notes?: string }
+	row: { invoice_id: string | null; amount: number; payment_method?: string; payment_date?: string; notes?: string }
 ): Promise<{ error: unknown }> {
 	const { error } = await client.from('payments').insert({
-		invoice_id: row.invoice_id,
+		invoice_id: row.invoice_id ?? null,
 		amount: row.amount,
 		payment_method: row.payment_method ?? null,
 		payment_date: row.payment_date ?? new Date().toISOString(),
