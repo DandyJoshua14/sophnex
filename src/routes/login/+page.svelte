@@ -4,6 +4,7 @@
 
 	let email = $state('');
 	let password = $state('');
+	let showPassword = $state(false);
 	let loading = $state(false);
 	let message = $state<{ type: 'success' | 'error'; text: string } | null>(null);
 
@@ -51,15 +52,30 @@
 				</div>
 				<div>
 					<label for="password" class="mb-1 block text-sm font-medium text-[var(--text-secondary)]">Password</label>
-					<input
-						id="password"
-						type="password"
-						autocomplete="current-password"
-						required
-						bind:value={password}
-						disabled={loading}
-						class="w-full rounded-lg border border-[var(--border)] bg-white px-3 py-2.5 text-[var(--text-primary)] shadow-[var(--shadow-sm)] transition-[var(--transition)] focus:border-[var(--brand)] focus:outline-none focus:ring-2 focus:ring-[var(--brand)]/20 disabled:opacity-60"
-					/>
+					<div class="relative">
+						<input
+							id="password"
+							type={showPassword ? 'text' : 'password'}
+							autocomplete="current-password"
+							required
+							bind:value={password}
+							disabled={loading}
+							class="w-full rounded-lg border border-[var(--border)] bg-white py-2.5 pl-3 pr-10 text-[var(--text-primary)] shadow-[var(--shadow-sm)] transition-[var(--transition)] focus:border-[var(--brand)] focus:outline-none focus:ring-2 focus:ring-[var(--brand)]/20 disabled:opacity-60"
+						/>
+						<button
+							type="button"
+							onclick={() => (showPassword = !showPassword)}
+							class="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1.5 text-[var(--text-muted)] transition-[var(--transition)] hover:bg-[var(--brand-muted)] hover:text-[var(--text-primary)]"
+							aria-label={showPassword ? 'Hide password' : 'Show password'}
+							tabindex="-1"
+						>
+							{#if showPassword}
+								<svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M3.98 8.223A10.477 10.477 0 001.934 12C3.226 16.338 7.244 19.5 12 19.5c4.73 0 8.847-2.902 10.054-7.086.064-.187.064-.374 0-.561C20.846 7.903 16.73 5 12 5M15 12a3 3 0 11-6 0 3 3 0 016 0" /></svg>
+							{:else}
+								<svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z" /><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+							{/if}
+						</button>
+					</div>
 				</div>
 				{#if message}
 					<div

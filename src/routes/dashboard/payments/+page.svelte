@@ -61,9 +61,10 @@
 
 	async function submitPayment() {
 		addError = '';
+		const invId = addInvoiceId.trim() || (invoiceSearchQuery.trim().split(' – ')[0] ?? '').trim();
 		const amount = parseFloat(addAmount);
-		if (!addInvoiceId.trim() || isNaN(amount) || amount <= 0) {
-			addError = 'Enter a valid invoice and amount.';
+		if (!invId || isNaN(amount) || amount <= 0) {
+			addError = 'Select or enter an invoice and a valid amount.';
 			return;
 		}
 		addSubmitting = true;
@@ -72,7 +73,7 @@
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({
-					invoice_id: addInvoiceId.trim(),
+					invoice_id: invId,
 					amount,
 					payment_method: addMethod || undefined,
 					notes: addNotes || undefined
@@ -84,6 +85,7 @@
 				addModalOpen = false;
 				addAmount = addInvoiceId = addNotes = invoiceSearchQuery = '';
 				addMethod = 'Bank Transfer';
+				invoiceSuggestions = [];
 				await import('$app/navigation').then(({ invalidateAll }) => invalidateAll());
 			} else {
 				addError = j.error ?? 'Failed to add payment';
@@ -196,6 +198,7 @@
 				placeholder="e.g. INV-240226-01 or client name"
 				class="w-full rounded-xl border border-[var(--border)] px-3 py-2 text-sm shadow-[var(--shadow-sm)]"
 				autocomplete="off"
+				required
 			/>
 			{#if invoiceSuggestionsOpen && invoiceSuggestions.length > 0}
 				<ul class="absolute z-10 mt-1 max-h-48 w-full overflow-auto rounded-xl border border-[var(--border)] bg-white py-1 shadow-lg" role="listbox">
@@ -204,6 +207,7 @@
 							<button
 								type="button"
 								role="option"
+								aria-selected="false"
 								onclick={() => selectInvoice(inv)}
 								class="w-full px-3 py-2 text-left text-sm hover:bg-[var(--brand-muted)]"
 							>
@@ -215,7 +219,6 @@
 					{/each}
 				</ul>
 			{/if}
-			<input type="hidden" bind:value={addInvoiceId} required />
 		</div>
 		<div>
 			<label for="add-amount" class="mb-1 block text-sm font-medium text-[var(--text-secondary)]">Amount</label>

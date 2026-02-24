@@ -12,9 +12,13 @@
 		status?: InvoiceStatus;
 		/** Hide print-only elements on screen (e.g. for form view) */
 		showPrintActions?: boolean;
+		/** Total amount paid so far (from payments) */
+		totalPaid?: number;
 	}
 
-	let { details, invoiceId = '', status, showPrintActions = false }: Props = $props();
+	let { details, invoiceId = '', status, showPrintActions = false, totalPaid }: Props = $props();
+	const remaining = $derived(typeof totalPaid === 'number' ? Math.round((details.total - totalPaid) * 100) / 100 : null);
+	const excess = $derived(typeof remaining === 'number' && remaining < 0 ? Math.round(-remaining * 100) / 100 : 0);
 
 	const statusLabel = $derived(
 		status === 'paid' ? 'Paid' : status === 'sent' ? 'Pending' : (status === 'unpaid' || status === 'draft') ? 'Unpaid' : ''
@@ -150,6 +154,22 @@
 				<dt class="text-slate-800">Total</dt>
 				<dd class="tabular-nums text-slate-900">{formatCurrency(details.total)}</dd>
 			</div>
+			{#if typeof totalPaid === 'number'}
+				<div class="flex justify-between text-sm">
+					<dt class="text-slate-600">Amount paid</dt>
+					<dd class="tabular-nums text-slate-700">{formatCurrency(totalPaid)}</dd>
+				</div>
+				<div class="flex justify-between text-sm font-medium">
+					<dt class="text-slate-700">Balance due</dt>
+					<dd class="tabular-nums text-slate-900">{formatCurrency(remaining != null && remaining > 0 ? remaining : 0)}</dd>
+				</div>
+				{#if excess > 0}
+					<div class="flex justify-between text-sm font-medium text-amber-700">
+						<dt>Excess</dt>
+						<dd class="tabular-nums">{formatCurrency(excess)}</dd>
+					</div>
+				{/if}
+			{/if}
 		</dl>
 	</section>
 

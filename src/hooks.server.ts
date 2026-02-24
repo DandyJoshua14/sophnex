@@ -11,20 +11,17 @@ export const handle: Handle = async ({ event, resolve }) => {
 		publicPaths.includes(pathname) ||
 		(publicInvoicePattern.test(pathname) && !pathname.includes('/edit'));
 
-	if (isPublic) {
-		return resolve(event);
-	}
-
 	const supabase = createClient(event);
 	const {
 		data: { session }
 	} = await supabase.auth.getSession();
 
-	if (!session) {
+	event.locals.session = session ?? null;
+	event.locals.user = session?.user ?? null;
+
+	if (!isPublic && !session) {
 		throw redirect(303, '/login?redirect=' + encodeURIComponent(pathname));
 	}
 
-	event.locals.session = session;
-	event.locals.user = session.user;
 	return resolve(event);
 };

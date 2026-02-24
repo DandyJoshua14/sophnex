@@ -45,6 +45,23 @@ export async function getTotalPaidForInvoice(client: SupabaseClient, invoiceId: 
 	return Math.round(sum * 100) / 100;
 }
 
+export async function getTotalPaidByInvoiceIds(
+	client: SupabaseClient,
+	invoiceIds: string[]
+): Promise<Record<string, number>> {
+	if (invoiceIds.length === 0) return {};
+	const { data, error } = await client.from('payments').select('invoice_id, amount').in('invoice_id', invoiceIds);
+	if (error) throw error;
+	const map: Record<string, number> = {};
+	for (const r of data ?? []) {
+		const id = (r as { invoice_id: string; amount: number }).invoice_id;
+		const amt = Number((r as { invoice_id: string; amount: number }).amount ?? 0);
+		map[id] = (map[id] ?? 0) + amt;
+	}
+	for (const id of Object.keys(map)) map[id] = Math.round(map[id] * 100) / 100;
+	return map;
+}
+
 export async function insertPayment(
 	client: SupabaseClient,
 	row: { invoice_id: string; amount: number; payment_method?: string; payment_date?: string; notes?: string }

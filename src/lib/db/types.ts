@@ -78,14 +78,18 @@ export interface ProjectExpenseRecord {
 	created_at: string | null;
 }
 
-/** project_calls: scheduled calls with WhatsApp */
+/** project_calls: scheduled calls (call_date + call_time, optional scheduled_by) */
 export interface ProjectCallRecord {
 	id: string;
 	project_id: string;
-	scheduled_at: string;
+	scheduled_by: string | null;
+	call_date: string;
+	call_time: string;
+	duration_minutes: number | null;
 	agenda: string | null;
 	meeting_link: string | null;
 	client_phone: string | null;
+	status: string | null;
 	created_at: string | null;
 }
 

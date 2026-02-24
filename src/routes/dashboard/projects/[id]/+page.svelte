@@ -296,7 +296,10 @@
 
 	// Calls: add modal
 	let callModalOpen = $state(false);
-	let callScheduledAt = $state('');
+	let callDate = $state('');
+	let callTime = $state('');
+	let callDurationMinutes = $state(60);
+	let callScheduledBy = $state('');
 	let callAgenda = $state('');
 	let callMeetingLink = $state('');
 	let callClientPhone = $state('');
@@ -304,8 +307,8 @@
 
 	async function addCall() {
 		if (!project?.id) return;
-		if (!callScheduledAt) {
-			toast.error('Date & time required');
+		if (!callDate || !callTime) {
+			toast.error('Date and time are required');
 			return;
 		}
 		callSubmitting = true;
@@ -314,7 +317,10 @@
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({
-					scheduled_at: new Date(callScheduledAt).toISOString(),
+					call_date: callDate,
+					call_time: callTime.length === 5 ? callTime + ':00' : callTime,
+					duration_minutes: callDurationMinutes || 60,
+					scheduled_by: callScheduledBy || undefined,
 					agenda: callAgenda || undefined,
 					meeting_link: callMeetingLink || undefined,
 					client_phone: callClientPhone || undefined
@@ -324,7 +330,9 @@
 			if (!res.ok) throw new Error(j.error || 'Failed');
 			toast.success('Call scheduled');
 			callModalOpen = false;
-			callScheduledAt = callAgenda = callMeetingLink = callClientPhone = '';
+			callDate = callTime = callAgenda = callMeetingLink = callClientPhone = '';
+			callDurationMinutes = 60;
+			callScheduledBy = '';
 			await invalidateAll();
 		} catch (e) {
 			toast.error(e instanceof Error ? e.message : 'Failed');
@@ -334,12 +342,13 @@
 	}
 
 	function getWhatsAppUrl(c: ProjectCallRecord): string {
-		const d = new Date(c.scheduled_at);
+		const dateStr = c.call_date ? new Date(c.call_date + 'T00:00:00').toLocaleDateString() : '—';
+		const timeStr = c.call_time ? c.call_time.slice(0, 5) : '—';
 		const message = formatCallReminderMessage({
 			clientName: project?.client_name ?? 'Client',
 			projectName: project?.name ?? 'Project',
-			date: d.toLocaleDateString(),
-			time: d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+			date: dateStr,
+			time: timeStr,
 			agenda: c.agenda ?? '—',
 			meetingLink: c.meeting_link ?? '—'
 		});
@@ -359,16 +368,16 @@
 	<p class="text-[var(--text-secondary)]">Project not found.</p>
 	<a href="/dashboard/projects" class="text-[var(--brand)] underline hover:no-underline">Back to projects</a>
 {:else}
-	<div class="space-y-6">
+	<div class="space-y-8">
 		<div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
 			<div>
 				<h1 class="text-2xl font-bold tracking-tight text-[var(--text-primary)]">{project.name ?? '—'}</h1>
-				<p class="mt-1 text-[var(--text-muted)]">{project.client_name ?? 'No client'}</p>
-				<StatusBadge status={project.status ?? 'planning'} variant="project" />
+				<p class="mt-1.5 text-[var(--text-muted)]">{project.client_name ?? 'No client'}</p>
+				<div class="mt-2"><StatusBadge status={project.status ?? 'planning'} variant="project" /></div>
 			</div>
 			<a
 				href="/dashboard/projects/{project.id}/edit"
-				class="rounded-xl px-4 py-2 text-sm font-semibold text-white shadow-[var(--shadow)] transition-[var(--transition)] hover:opacity-95"
+				class="rounded-xl px-5 py-2.5 text-sm font-semibold text-white shadow-[var(--shadow)] transition-[var(--transition)] hover:opacity-95"
 				style="background: linear-gradient(135deg, var(--brand) 0%, var(--brand-light) 100%);"
 			>
 				Edit project
@@ -377,31 +386,31 @@
 
 		<ProjectTabs active={tab} projectId={project.id} />
 
-		<div class="rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] p-4 shadow-[var(--shadow)] transition-[var(--transition)]">
+		<div class="rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] p-6 shadow-[var(--shadow)] transition-[var(--transition)]">
 			{#if tab === 'overview'}
 				{#if project.description}
-					<div class="mb-6">
+					<div class="mb-8">
 						<h2 class="text-sm font-semibold text-[var(--text-primary)]">Description</h2>
-						<p class="mt-1 whitespace-pre-line text-[var(--text-secondary)]">{project.description}</p>
+						<p class="mt-2 whitespace-pre-line text-[var(--text-secondary)]">{project.description}</p>
 					</div>
 				{/if}
-				<div class="grid gap-4 sm:grid-cols-3">
-					<div class="rounded-xl border border-[var(--border)] bg-white p-4">
+				<div class="grid gap-5 sm:grid-cols-3">
+					<div class="rounded-xl border border-[var(--border)] bg-white p-5">
 						<p class="text-sm text-[var(--text-muted)]">Budget</p>
-						<p class="text-xl font-semibold text-[var(--text-primary)]">{project.budget != null ? formatCurrency(project.budget) : '—'}</p>
+						<p class="mt-0.5 text-xl font-semibold text-[var(--text-primary)]">{project.budget != null ? formatCurrency(project.budget) : '—'}</p>
 					</div>
-					<div class="rounded-xl border border-[var(--border)] bg-white p-4">
+					<div class="rounded-xl border border-[var(--border)] bg-white p-5">
 						<p class="text-sm text-[var(--text-muted)]">Amount spent</p>
-						<p class="text-xl font-semibold text-[var(--text-primary)]">{project.amount_spent != null ? formatCurrency(project.amount_spent) : '—'}</p>
+						<p class="mt-0.5 text-xl font-semibold text-[var(--text-primary)]">{project.amount_spent != null ? formatCurrency(project.amount_spent) : '—'}</p>
 					</div>
-					<div class="rounded-xl border border-[var(--border)] bg-white p-4">
+					<div class="rounded-xl border border-[var(--border)] bg-white p-5">
 						<p class="text-sm text-[var(--text-muted)]">Remaining</p>
 						<p class="text-xl font-semibold text-[var(--text-primary)]">
 							{project.budget != null && project.amount_spent != null ? formatCurrency(Math.max(0, project.budget - project.amount_spent)) : '—'}
 						</p>
 					</div>
 				</div>
-				<div class="mt-4">
+				<div class="mt-6">
 					<h2 class="mb-2 text-sm font-semibold text-[var(--text-primary)]">Budget progress</h2>
 					<div class="h-3 w-full overflow-hidden rounded-full bg-[var(--border)]">
 						<div
@@ -417,7 +426,7 @@
 				</p>
 
 				<!-- Activity timeline -->
-				<div class="mt-8 border-t border-[var(--border)] pt-6">
+				<div class="mt-10 border-t border-[var(--border)] pt-8">
 					<h2 class="mb-4 text-sm font-semibold text-[var(--text-primary)]">Recent activity</h2>
 					{#if activityLogs.length === 0}
 						<p class="text-sm text-[var(--text-muted)]">No activity yet.</p>
@@ -746,7 +755,9 @@
 							>
 								<div>
 									<p class="font-medium text-[var(--text-primary)]">
-										{new Date(c.scheduled_at).toLocaleString()}
+										{c.call_date ? new Date(c.call_date + 'T00:00:00').toLocaleDateString() : '—'}
+										{c.call_time ? ' at ' + (c.call_time.slice(0, 5)) : ''}
+										{#if c.duration_minutes}({c.duration_minutes} min){/if}
 									</p>
 									{#if c.agenda}
 										<p class="mt-1 text-sm text-[var(--text-secondary)]">{c.agenda}</p>
@@ -1029,17 +1040,52 @@
 			class="space-y-4"
 		>
 			<div>
-				<label class="block text-sm font-medium text-[var(--text-primary)]">Date & time</label>
+				<label for="call-date" class="block text-sm font-medium text-[var(--text-primary)]">Date</label>
 				<input
-					type="datetime-local"
-					bind:value={callScheduledAt}
+					id="call-date"
+					type="date"
+					bind:value={callDate}
 					class="mt-1 w-full rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-[var(--text-primary)]"
 					required
 				/>
 			</div>
 			<div>
-				<label class="block text-sm font-medium text-[var(--text-primary)]">Client phone (for WhatsApp)</label>
+				<label for="call-time" class="block text-sm font-medium text-[var(--text-primary)]">Time</label>
 				<input
+					id="call-time"
+					type="time"
+					bind:value={callTime}
+					class="mt-1 w-full rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-[var(--text-primary)]"
+					required
+				/>
+			</div>
+			<div>
+				<label for="call-duration" class="block text-sm font-medium text-[var(--text-primary)]">Duration (minutes)</label>
+				<input
+					id="call-duration"
+					type="number"
+					min="1"
+					bind:value={callDurationMinutes}
+					class="mt-1 w-full rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-[var(--text-primary)]"
+				/>
+			</div>
+			<div>
+				<label for="call-scheduled-by" class="block text-sm font-medium text-[var(--text-primary)]">Scheduled by (staff)</label>
+				<select
+					id="call-scheduled-by"
+					bind:value={callScheduledBy}
+					class="mt-1 w-full rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-[var(--text-primary)]"
+				>
+					<option value="">—</option>
+					{#each projectStaff as ps}
+						<option value={ps.staff_id}>{ps.staff?.full_name ?? ps.staff_id}</option>
+					{/each}
+				</select>
+			</div>
+			<div>
+				<label for="call-client-phone" class="block text-sm font-medium text-[var(--text-primary)]">Client phone (for WhatsApp)</label>
+				<input
+					id="call-client-phone"
 					type="text"
 					bind:value={callClientPhone}
 					class="mt-1 w-full rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-[var(--text-primary)]"
@@ -1047,8 +1093,9 @@
 				/>
 			</div>
 			<div>
-				<label class="block text-sm font-medium text-[var(--text-primary)]">Agenda</label>
+				<label for="call-agenda" class="block text-sm font-medium text-[var(--text-primary)]">Agenda</label>
 				<textarea
+					id="call-agenda"
 					bind:value={callAgenda}
 					rows="3"
 					class="mt-1 w-full rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-[var(--text-primary)]"
@@ -1056,8 +1103,9 @@
 				></textarea>
 			</div>
 			<div>
-				<label class="block text-sm font-medium text-[var(--text-primary)]">Meeting link</label>
+				<label for="call-meeting-link" class="block text-sm font-medium text-[var(--text-primary)]">Meeting link</label>
 				<input
+					id="call-meeting-link"
 					type="url"
 					bind:value={callMeetingLink}
 					class="mt-1 w-full rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-[var(--text-primary)]"

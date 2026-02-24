@@ -30,6 +30,7 @@
 			invoiceId={data.invoice.id}
 			status={data.invoice.status}
 			showPrintActions={true}
+			totalPaid={data.totalPaid ?? 0}
 		/>
 	</div>
 {/if}

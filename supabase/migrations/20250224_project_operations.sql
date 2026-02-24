@@ -42,17 +42,22 @@ create table if not exists public.project_expenses (
 create index if not exists idx_project_expenses_project_id on public.project_expenses(project_id);
 create index if not exists idx_project_expenses_category on public.project_expenses(category);
 
--- project_calls
+-- project_calls (call_date + call_time, optional scheduled_by → staff)
 create table if not exists public.project_calls (
   id uuid primary key default gen_random_uuid(),
   project_id uuid not null references public.projects(id) on delete cascade,
-  scheduled_at timestamptz not null,
+  scheduled_by uuid references public.staff(id),
+  call_date date not null,
+  call_time time without time zone not null,
+  duration_minutes integer default 60,
   agenda text,
   meeting_link text,
   client_phone text,
+  status text default 'scheduled',
   created_at timestamptz default now()
 );
 create index if not exists idx_project_calls_project_id on public.project_calls(project_id);
+create index if not exists idx_calls_date on public.project_calls(call_date);
 
 -- activity_logs
 create table if not exists public.activity_logs (

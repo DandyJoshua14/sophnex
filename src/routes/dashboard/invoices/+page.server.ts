@@ -1,5 +1,6 @@
 import { createClient } from '$lib/supabase/server';
-import { getInvoices } from '$lib/invoice/db';
+import { getInvoices, reconcileInvoiceStatus } from '$lib/invoice/db';
+import { getTotalPaidByInvoiceIds } from '$lib/db/payments';
 import type { RequestEvent } from '@sveltejs/kit';
 
 export async function load(event: RequestEvent) {
@@ -22,8 +23,26 @@ export async function load(event: RequestEvent) {
 		sortDir
 	});
 
+	const ids = (invoices ?? []).map((inv) => inv.id);
+	const totalPaidMap = ids.length > 0 ? await getTotalPaidByInvoiceIds(supabase, ids) : {};
+
+	// Auto-mark as paid when sum of payments >= invoice total
+	for (const inv of invoices ?? []) {
+		const total_amount = Number(inv.total_amount ?? 0);
+		const total_paid = totalPaidMap[inv.id] ?? 0;
+		await reconcileInvoiceStatus(supabase, inv.id, total_paid, total_amount, inv.status);
+	}
+
+	const invoicesWithPaid = (invoices ?? []).map((inv) => {
+		const total_amount = Number(inv.total_amount ?? 0);
+		const total_paid = totalPaidMap[inv.id] ?? 0;
+		const remaining = Math.round((total_amount - total_paid) * 100) / 100;
+		const status = total_paid >= total_amount && total_amount > 0 ? (inv.status === 'paid' ? inv.status : 'paid') : inv.status;
+		return { ...inv, status, total_paid, remaining };
+	});
+
 	return {
-		invoices,
+		invoices: invoicesWithPaid,
 		total,
 		page,
 		limit,

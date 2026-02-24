@@ -103,6 +103,20 @@ export async function updateInvoiceStatus(
 	return { error: error ?? null } as { error: unknown };
 }
 
+/** If total paid >= invoice total, mark invoice as paid. Call after summing payments. */
+export async function reconcileInvoiceStatus(
+	client: SupabaseClient,
+	invoiceId: string,
+	totalPaid: number,
+	totalAmount: number,
+	currentStatus: InvoiceStatus | null
+): Promise<{ error: unknown }> {
+	if (currentStatus === 'paid') return { error: null };
+	if (totalAmount <= 0) return { error: null };
+	if (totalPaid < totalAmount) return { error: null };
+	return updateInvoiceStatus(client, invoiceId, 'paid');
+}
+
 export async function deleteInvoice(client: SupabaseClient, id: string): Promise<{ error: unknown }> {
 	const { error } = await client.from('invoices').delete().eq('id', id);
 	return { error: error ?? null } as { error: unknown };

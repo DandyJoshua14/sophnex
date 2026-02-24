@@ -18,7 +18,8 @@
 	const columns = [
 		{ key: 'id', label: 'Invoice ID', sortKey: 'date_created' as const },
 		{ key: 'client_name', label: 'Client' },
-		{ key: 'total_amount', label: 'Amount', sortKey: 'total_amount' as const },
+		{ key: 'total_amount', label: 'Total', sortKey: 'total_amount' as const },
+		{ key: 'paid_remaining', label: 'Paid / Left' },
 		{ key: 'status', label: 'Status' },
 		{ key: 'date_created', label: 'Date' }
 	];
@@ -153,7 +154,7 @@
 			<thead>
 				<tr style="background: linear-gradient(90deg, var(--brand-muted) 0%, transparent 100%);">
 					{#each columns as col}
-						<th class="px-4 py-3.5 font-semibold text-[var(--text-primary)] {col.key === 'total_amount' ? 'text-center' : ''}">
+						<th class="px-4 py-3.5 font-semibold text-[var(--text-primary)] {col.key === 'total_amount' || col.key === 'paid_remaining' ? 'text-center' : ''}">
 							{#if col.sortKey}
 								<button type="button" onclick={() => handleSort(col.sortKey!)} class="transition-[var(--transition)] hover:text-[var(--brand)]">
 									{col.label} {data.sortBy === col.sortKey ? (data.sortDir === 'asc' ? '↑' : '↓') : ''}
@@ -169,16 +170,25 @@
 			<tbody class="divide-y divide-[var(--border)] bg-white">
 				{#if (data.invoices?.length ?? 0) === 0}
 					<tr>
-						<td colspan={6} class="px-4 py-12 text-center">
+						<td colspan={7} class="px-4 py-12 text-center">
 							<EmptyState title="No invoices found" description="Try adjusting filters or create a new invoice." actionLabel="New invoice" actionHref="/dashboard/invoices/new" icon="doc" />
 						</td>
 					</tr>
 				{:else}
 					{#each data.invoices ?? [] as inv}
+						{@const invWithPaid = inv as typeof inv & { total_paid?: number; remaining?: number }}
 						<tr class="transition-[var(--transition)] hover:bg-[var(--brand-muted)]/30">
 							<td class="px-4 py-3"><a href="/invoice/{inv.id}" class="font-medium text-[var(--text-primary)] hover:text-[var(--brand)]">{inv.id}</a></td>
 							<td class="px-4 py-3 text-[var(--text-secondary)]">{inv.client_name ?? '—'}</td>
 							<td class="px-4 py-3 text-center tabular-nums font-medium text-[var(--text-primary)]">{formatCurrency(inv.total_amount ?? 0)}</td>
+							<td class="px-4 py-3 text-center text-sm text-[var(--text-secondary)]">
+								{formatCurrency(invWithPaid.total_paid ?? 0)}
+								{#if (invWithPaid.remaining ?? 0) < 0}
+									/ <span class="tabular-nums text-amber-600">Excess: {formatCurrency(-(invWithPaid.remaining ?? 0))}</span>
+								{:else}
+									/ <span class="tabular-nums">{formatCurrency(invWithPaid.remaining ?? inv.total_amount ?? 0)}</span>
+								{/if}
+							</td>
 							<td class="px-4 py-3"><StatusBadge status={inv.status ?? 'unpaid'} variant="invoice" /></td>
 							<td class="px-4 py-3 text-[var(--text-secondary)]">{inv.date_created ? new Date(inv.date_created).toLocaleDateString() : '—'}</td>
 							<td class="px-4 py-3">
@@ -218,7 +228,7 @@
 <ConfirmDialog
 	open={confirmStatus.open}
 	title="Mark as paid"
-	message="Mark this invoice as paid? A payment record will be created for the full amount."
+	message="Mark this invoice as paid? A payment record will be created for the remaining balance only."
 	confirmLabel="Mark paid"
 	onconfirm={() => doUpdateStatus(confirmStatus.id, confirmStatus.status)}
 	oncancel={() => (confirmStatus = { open: false, id: '', status: '' })}

@@ -8,6 +8,9 @@ export const POST: RequestHandler = async (event) => {
 	if (!id) return json({ error: 'Missing id' }, { status: 400 });
 	const supabase = createClient(event);
 	const { error } = await deleteInvoice(supabase, id);
-	if (error) return json({ error: 'Failed to delete' }, { status: 500 });
+	if (error) {
+		const message = error instanceof Error ? error.message : String(error);
+		return json({ error: message || 'Failed to delete invoice' }, { status: 500 });
+	}
 	return json({ ok: true });
 };

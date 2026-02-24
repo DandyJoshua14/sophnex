@@ -31,9 +31,9 @@
 </script>
 
 <div class="flex min-h-screen bg-[var(--surface)]">
-	<!-- Sidebar - brand gradient -->
+	<!-- Sidebar - fixed, does not scroll with page -->
 	<aside
-		class="dashboard-sidebar fixed inset-y-0 left-0 z-40 flex flex-col transition-all duration-300 ease-out lg:static {sidebarOpen ? 'w-64' : 'w-0 overflow-hidden lg:w-20'} {mobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}"
+		class="dashboard-sidebar fixed inset-y-0 left-0 z-40 flex flex-col transition-all duration-300 ease-out {sidebarOpen ? 'w-64' : 'w-0 overflow-hidden lg:w-20'} {mobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}"
 		style="background: linear-gradient(180deg, var(--brand-dark) 0%, var(--brand) 40%, var(--brand-light) 100%); box-shadow: 4px 0 24px rgb(9 1 56 / 0.15);"
 	>
 		<!-- Logo header: light background so dark logo is visible -->
@@ -89,7 +89,8 @@
 		></button>
 	{/if}
 
-	<div class="flex min-w-0 flex-1 flex-col">
+	<!-- Main content: margin-left so it sits beside fixed sidebar on desktop -->
+	<div class="flex min-w-0 flex-1 flex-col lg:ml-64">
 		<!-- Header with user dropdown -->
 		<header
 			class="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-[var(--border)] bg-[var(--surface-elevated)] px-4 shadow-[var(--shadow-sm)]"
