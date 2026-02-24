@@ -1,0 +1,175 @@
+<script lang="ts">
+	import InvoiceTable from './InvoiceTable.svelte';
+	import { formatCurrency } from '$lib/invoice/currency';
+	import type { InvoiceDetails, InvoiceStatus } from '$lib/invoice/types';
+
+	interface Props {
+		/** Full invoice details (client, items, discount, tax, subtotal, total, invoice_date) */
+		details: InvoiceDetails;
+		/** Invoice ID for display (e.g. INV-240226-01) */
+		invoiceId?: string;
+		/** Status for badge: unpaid, draft, sent, paid */
+		status?: InvoiceStatus;
+		/** Hide print-only elements on screen (e.g. for form view) */
+		showPrintActions?: boolean;
+	}
+
+	let { details, invoiceId = '', status, showPrintActions = false }: Props = $props();
+
+	const statusLabel = $derived(
+		status === 'paid' ? 'Paid' : status === 'sent' ? 'Pending' : (status === 'unpaid' || status === 'draft') ? 'Unpaid' : ''
+	);
+	const statusClass = $derived(
+		status === 'paid'
+			? 'bg-emerald-100 text-emerald-800'
+			: status === 'sent' || status === 'unpaid'
+				? 'bg-amber-100 text-amber-800'
+				: 'bg-slate-200 text-slate-700'
+	);
+</script>
+
+<article class="invoice-document mx-auto max-w-4xl rounded-xl border border-slate-200 bg-white p-6 shadow-sm print:shadow-none md:p-10">
+	<!-- Header: logo -->
+	<header class="mb-8 flex flex-col gap-6 border-b border-slate-200 pb-6 sm:flex-row sm:items-start sm:justify-between">
+		<div class="flex items-center gap-3">
+			<img
+				src="/logo.png"
+				alt="Sophnex Solutions Limited"
+				class="h-14 w-auto object-contain print:h-12"
+				width="180"
+				height="56"
+			/>
+			<span class="text-sm font-medium text-slate-600">Invoice</span>
+		</div>
+		{#if invoiceId || status}
+			<div class="flex flex-wrap items-center gap-3 sm:flex-col sm:items-end">
+				{#if invoiceId}
+					<p class="text-sm font-medium text-slate-600">Invoice ID: <span class="text-slate-900">{invoiceId}</span></p>
+				{/if}
+				{#if status && statusLabel}
+					<span class="inline-flex rounded-full px-3 py-1 text-xs font-semibold {statusClass}">
+						{statusLabel}
+					</span>
+				{/if}
+			</div>
+		{/if}
+	</header>
+
+	<!-- Bank / account details -->
+	<section class="mb-8 rounded-lg bg-slate-50 p-4">
+		<h2 class="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">Account details</h2>
+		<dl class="grid gap-1 text-sm sm:grid-cols-2">
+			<div>
+				<dt class="text-slate-500">Account Number</dt>
+				<dd class="font-medium text-slate-900">1029884624</dd>
+			</div>
+			<div>
+				<dt class="text-slate-500">Bank</dt>
+				<dd class="font-medium text-slate-900">United Bank for Africa (UBA)</dd>
+			</div>
+		</dl>
+	</section>
+
+	<!-- Client + invoice date -->
+	<div class="mb-8 grid gap-8 sm:grid-cols-2">
+		<section>
+			<h2 class="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">Bill to</h2>
+			<p class="font-medium text-slate-900">{details.client.name}</p>
+			{#if details.client.email}
+				<p class="text-sm text-slate-600">{details.client.email}</p>
+			{/if}
+			{#if details.client.address}
+				<p class="mt-1 whitespace-pre-line text-sm text-slate-600">{details.client.address}</p>
+			{/if}
+		</section>
+		<section class="text-sm">
+			<dl class="space-y-1">
+				{#if details.invoice_date}
+					<div>
+						<dt class="text-slate-500">Invoice date</dt>
+						<dd class="font-medium text-slate-900">
+							{new Date(details.invoice_date).toLocaleDateString('en-GB', {
+								day: 'numeric',
+								month: 'short',
+								year: 'numeric'
+							})}
+						</dd>
+					</div>
+				{/if}
+			</dl>
+		</section>
+	</div>
+
+	<!-- Line items -->
+	<section class="mb-8">
+		<h2 class="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Items</h2>
+		<InvoiceTable items={details.items} readonly={true} />
+	</section>
+
+	<!-- Summary -->
+	<section class="flex justify-end">
+		<dl class="w-full max-w-xs space-y-2 text-sm">
+			<div class="flex justify-between">
+				<dt class="text-slate-600">Subtotal</dt>
+				<dd class="tabular-nums font-medium text-slate-900">{formatCurrency(details.subtotal)}</dd>
+			</div>
+			{#if details.discount.value > 0}
+				<div class="flex justify-between">
+					<dt class="text-slate-600">
+						Discount
+						{#if details.discount.type === 'percentage'}
+							({details.discount.value}%)
+						{/if}
+					</dt>
+					<dd class="tabular-nums text-slate-700">
+						−
+						{formatCurrency(
+							details.discount.type === 'percentage'
+								? (details.subtotal * details.discount.value) / 100
+								: details.discount.value
+						)}
+					</dd>
+				</div>
+			{/if}
+			{#if details.tax.percentage > 0}
+				<div class="flex justify-between">
+					<dt class="text-slate-600">Tax ({details.tax.percentage}%)</dt>
+					<dd class="tabular-nums text-slate-700">
+						{formatCurrency(
+							((details.subtotal -
+								(details.discount.type === 'percentage'
+									? (details.subtotal * details.discount.value) / 100
+									: details.discount.value)) *
+								details.tax.percentage) /
+								100
+						)}
+					</dd>
+				</div>
+			{/if}
+			<div class="flex justify-between border-t border-slate-200 pt-3 text-base font-semibold">
+				<dt class="text-slate-800">Total</dt>
+				<dd class="tabular-nums text-slate-900">{formatCurrency(details.total)}</dd>
+			</div>
+		</dl>
+	</section>
+
+	{#if showPrintActions}
+		<div class="mt-8 flex flex-wrap gap-3 print:hidden">
+			<button
+				type="button"
+				onclick={() => window.print()}
+				class="rounded-lg bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-500 focus:ring-offset-2"
+			>
+				Print / Save as PDF
+			</button>
+			{#if invoiceId}
+				<a
+					href="/invoice/{invoiceId}/edit"
+					class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+				>
+					Edit invoice
+				</a>
+			{/if}
+		</div>
+	{/if}
+</article>

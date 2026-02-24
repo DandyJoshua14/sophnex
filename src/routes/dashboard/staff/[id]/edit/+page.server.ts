@@ -1,0 +1,33 @@
+import { redirect } from '@sveltejs/kit';
+import { createClient } from '$lib/supabase/server';
+import { getStaffById, updateStaff } from '$lib/db/staff';
+import type { RequestEvent } from '@sveltejs/kit';
+
+export async function load(event: RequestEvent) {
+	const id = event.params.id;
+	if (!id) return { staff: null };
+	const supabase = createClient(event);
+	const staff = await getStaffById(supabase, id).catch(() => null);
+	return { staff };
+}
+
+export const actions = {
+	update: async (event: RequestEvent) => {
+		const formData = await event.request.formData();
+		const id = formData.get('id')?.toString();
+		if (!id) return { error: 'Missing id' };
+		const salaryVal = formData.get('salary')?.toString();
+		const supabase = createClient(event);
+		const { error } = await updateStaff(supabase, id, {
+			full_name: formData.get('full_name')?.toString() ?? null,
+			role: formData.get('role')?.toString() ?? null,
+			email: formData.get('email')?.toString() ?? null,
+			phone: formData.get('phone')?.toString() ?? null,
+			salary: salaryVal ? parseFloat(salaryVal) : null,
+			employment_type: (formData.get('employment_type') as 'full-time' | 'part-time' | 'contract') ?? null,
+			status: (formData.get('status') as 'active' | 'inactive') ?? null
+		});
+		if (error) return { error: 'Failed to update' };
+		redirect(303, `/dashboard/staff/${id}`);
+	}
+};

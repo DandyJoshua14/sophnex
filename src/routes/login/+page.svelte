@@ -1,0 +1,85 @@
+<script lang="ts">
+	import { page } from '$app/stores';
+	import { goto } from '$app/navigation';
+
+	let email = $state('');
+	let password = $state('');
+	let loading = $state(false);
+	let message = $state<{ type: 'success' | 'error'; text: string } | null>(null);
+
+	async function handleSubmit(e: SubmitEvent) {
+		e.preventDefault();
+		message = null;
+		loading = true;
+		const supabase = (await import('$lib/supabase/client')).createClient();
+		const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+		loading = false;
+		if (error) {
+			message = { type: 'error', text: error.message };
+			return;
+		}
+		const redirectTo = $page.url.searchParams.get('redirect') || '/dashboard';
+		goto(redirectTo, { replaceState: true });
+	}
+</script>
+
+<svelte:head>
+	<title>Log in – Sophnex Solutions</title>
+</svelte:head>
+
+<div class="flex min-h-screen items-center justify-center bg-[var(--surface)] p-4">
+	<div class="w-full max-w-md">
+		<div class="rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] p-8 shadow-[var(--shadow-lg)]">
+			<div class="mb-8 flex justify-center">
+				<img src="/logo.png" alt="Sophnex Solutions" class="h-12 w-auto object-contain" width="180" height="48" />
+			</div>
+			<h1 class="text-center text-xl font-semibold text-[var(--text-primary)]">Sign in</h1>
+			<p class="mt-1 text-center text-sm text-[var(--text-muted)]">Internal operations dashboard</p>
+
+			<form onsubmit={handleSubmit} class="mt-6 space-y-4">
+				<div>
+					<label for="email" class="mb-1 block text-sm font-medium text-[var(--text-secondary)]">Email</label>
+					<input
+						id="email"
+						type="email"
+						autocomplete="email"
+						required
+						bind:value={email}
+						disabled={loading}
+						class="w-full rounded-lg border border-[var(--border)] bg-white px-3 py-2.5 text-[var(--text-primary)] shadow-[var(--shadow-sm)] transition-[var(--transition)] focus:border-[var(--brand)] focus:outline-none focus:ring-2 focus:ring-[var(--brand)]/20 disabled:opacity-60"
+					/>
+				</div>
+				<div>
+					<label for="password" class="mb-1 block text-sm font-medium text-[var(--text-secondary)]">Password</label>
+					<input
+						id="password"
+						type="password"
+						autocomplete="current-password"
+						required
+						bind:value={password}
+						disabled={loading}
+						class="w-full rounded-lg border border-[var(--border)] bg-white px-3 py-2.5 text-[var(--text-primary)] shadow-[var(--shadow-sm)] transition-[var(--transition)] focus:border-[var(--brand)] focus:outline-none focus:ring-2 focus:ring-[var(--brand)]/20 disabled:opacity-60"
+					/>
+				</div>
+				{#if message}
+					<div
+						class="rounded-lg p-3 text-sm {message.type === 'error'
+							? 'bg-red-50 text-red-800'
+							: 'bg-emerald-50 text-emerald-800'}"
+						role="alert"
+					>
+						{message.text}
+					</div>
+				{/if}
+				<button
+					type="submit"
+					disabled={loading}
+					class="w-full rounded-lg bg-[var(--brand)] px-4 py-2.5 text-sm font-semibold text-white shadow-[var(--shadow)] transition-[var(--transition)] hover:opacity-95 disabled:opacity-60"
+					style="background: linear-gradient(135deg, var(--brand) 0%, var(--brand-light) 100%);"
+				>
+					{loading ? 'Signing in…' : 'Sign in'}
+				</button>
+			</form>
+		</div>
+	</div>
+</div>

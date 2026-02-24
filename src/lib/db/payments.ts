@@ -1,0 +1,60 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { PaymentRecord } from '$lib/db/types';
+
+export interface PaymentWithInvoice extends PaymentRecord {
+	/** Client name from linked invoice */
+	invoice_client_name?: string | null;
+}
+
+export async function getPayments(
+	client: SupabaseClient,
+	opts: { limit?: number; offset?: number; invoiceId?: string; method?: string; from?: string; to?: string; search?: string } = {}
+): Promise<{ data: PaymentRecord[]; total: number }> {
+	const { limit = 20, offset = 0, invoiceId, method, from, to, search } = opts;
+	let q = client.from('payments').select('*', { count: 'exact', head: false });
+	if (invoiceId) q = q.eq('invoice_id', invoiceId);
+	if (method) q = q.eq('payment_method', method);
+	if (from) q = q.gte('payment_date', from);
+	if (to) q = q.lte('payment_date', to);
+	if (search?.trim()) {
+		const t = search.trim();
+		const { data: invRows } = await client
+			.from('invoices')
+			.select('id')
+			.or(`id.ilike.%${t}%,client_name.ilike.%${t}%`);
+		const ids = (invRows ?? []).map((r: { id: string }) => r.id);
+		if (ids.length === 0) return { data: [], total: 0 };
+		q = q.in('invoice_id', ids);
+	}
+	const { data, error, count } = await q.order('payment_date', { ascending: false }).range(offset, offset + limit - 1);
+	if (error) throw error;
+	return { data: (data ?? []) as PaymentRecord[], total: count ?? 0 };
+}
+
+export async function getPaymentById(client: SupabaseClient, id: string): Promise<PaymentRecord | null> {
+	const { data, error } = await client.from('payments').select('*').eq('id', id).single();
+	if (error?.code === 'PGRST116') return null;
+	if (error) throw error;
+	return data as PaymentRecord;
+}
+
+export async function getTotalPaidForInvoice(client: SupabaseClient, invoiceId: string): Promise<number> {
+	const { data, error } = await client.from('payments').select('amount').eq('invoice_id', invoiceId);
+	if (error) throw error;
+	const sum = (data ?? []).reduce((a: number, r: { amount: number }) => a + Number(r.amount), 0);
+	return Math.round(sum * 100) / 100;
+}
+
+export async function insertPayment(
+	client: SupabaseClient,
+	row: { invoice_id: string; amount: number; payment_method?: string; payment_date?: string; notes?: string }
+): Promise<{ error: unknown }> {
+	const { error } = await client.from('payments').insert({
+		invoice_id: row.invoice_id,
+		amount: row.amount,
+		payment_method: row.payment_method ?? null,
+		payment_date: row.payment_date ?? new Date().toISOString(),
+		notes: row.notes ?? null
+	});
+	return { error: error ?? null };
+}

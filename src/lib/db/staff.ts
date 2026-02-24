@@ -1,0 +1,42 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { StaffRecord, StaffStatus } from '$lib/db/types';
+
+export async function getStaff(
+	client: SupabaseClient,
+	opts: { limit?: number; offset?: number; role?: string; status?: StaffStatus; search?: string } = {}
+): Promise<{ data: StaffRecord[]; total: number }> {
+	const { limit = 50, offset = 0, role, status, search } = opts;
+	let q = client.from('staff').select('*', { count: 'exact', head: false });
+	if (role) q = q.eq('role', role);
+	if (status) q = q.eq('status', status);
+	if (search?.trim()) q = q.ilike('full_name', `%${search.trim()}%`);
+	const { data, error, count } = await q.order('full_name', { ascending: true }).range(offset, offset + limit - 1);
+	if (error) throw error;
+	return { data: (data ?? []) as StaffRecord[], total: count ?? 0 };
+}
+
+export async function getStaffById(client: SupabaseClient, id: string): Promise<StaffRecord | null> {
+	const { data, error } = await client.from('staff').select('*').eq('id', id).single();
+	if (error?.code === 'PGRST116') return null;
+	if (error) throw error;
+	return data as StaffRecord;
+}
+
+export async function insertStaff(client: SupabaseClient, row: Partial<StaffRecord>): Promise<{ id?: string; error: unknown }> {
+	const { data, error } = await client.from('staff').insert({
+		full_name: row.full_name ?? null,
+		role: row.role ?? null,
+		email: row.email ?? null,
+		phone: row.phone ?? null,
+		salary: row.salary ?? null,
+		employment_type: row.employment_type ?? null,
+		status: row.status ?? 'active'
+	}).select('id').single();
+	if (error) return { error };
+	return { id: data?.id, error: null };
+}
+
+export async function updateStaff(client: SupabaseClient, id: string, row: Partial<StaffRecord>): Promise<{ error: unknown }> {
+	const { error } = await client.from('staff').update(row).eq('id', id);
+	return { error: error ?? null };
+}
