@@ -13,20 +13,20 @@
 {#if href}
 	<a
 		href={href}
-		class="dashboard-card group block overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[var(--shadow-lg)]"
+		class="dashboard-card group block min-w-0 overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[var(--shadow-lg)]"
 		style="box-shadow: var(--shadow);"
 	>
-		<div class="relative p-6">
+		<div class="relative p-4 sm:p-6">
 			<div
 				class="absolute inset-0 opacity-[0.03] transition-opacity group-hover:opacity-[0.06]"
 				style="background: linear-gradient(135deg, var(--brand) 0%, var(--brand-light) 100%);"
 			></div>
-			<div class="relative">
-				<p class="text-sm font-medium uppercase tracking-wider text-[var(--text-muted)]">{title}</p>
+			<div class="relative min-w-0">
+				<p class="text-xs font-medium uppercase tracking-wider text-[var(--text-muted)] sm:text-sm">{title}</p>
 				{#if loading}
 					<div class="mt-2 h-9 w-28 animate-pulse rounded-lg bg-[var(--brand-muted)]"></div>
 				{:else}
-					<p class="mt-2 text-2xl font-bold tracking-tight text-[var(--text-primary)]">{value}</p>
+					<p class="mt-2 truncate text-xl font-bold tracking-tight text-[var(--text-primary)] tabular-nums sm:text-2xl">{value}</p>
 				{/if}
 				{#if subtitle}
 					<p class="mt-1 text-xs text-[var(--text-muted)]">{subtitle}</p>
@@ -40,20 +40,20 @@
 	</a>
 {:else}
 	<div
-		class="dashboard-card group block overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)]"
+		class="dashboard-card group block min-w-0 overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)]"
 		style="box-shadow: var(--shadow);"
 	>
-		<div class="relative p-6">
+		<div class="relative p-4 sm:p-6">
 			<div
 				class="absolute inset-0 opacity-[0.03] transition-opacity group-hover:opacity-[0.06]"
 				style="background: linear-gradient(135deg, var(--brand) 0%, var(--brand-light) 100%);"
 			></div>
-			<div class="relative">
-				<p class="text-sm font-medium uppercase tracking-wider text-[var(--text-muted)]">{title}</p>
+			<div class="relative min-w-0">
+				<p class="text-xs font-medium uppercase tracking-wider text-[var(--text-muted)] sm:text-sm">{title}</p>
 				{#if loading}
 					<div class="mt-2 h-9 w-28 animate-pulse rounded-lg bg-[var(--brand-muted)]"></div>
 				{:else}
-					<p class="mt-2 text-2xl font-bold tracking-tight text-[var(--text-primary)]">{value}</p>
+					<p class="mt-2 truncate text-xl font-bold tracking-tight text-[var(--text-primary)] tabular-nums sm:text-2xl">{value}</p>
 				{/if}
 				{#if subtitle}
 					<p class="mt-1 text-xs text-[var(--text-muted)]">{subtitle}</p>

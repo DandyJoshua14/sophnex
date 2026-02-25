@@ -472,7 +472,7 @@
 						icon="users"
 					/>
 				{:else}
-					<div class="mt-4 overflow-x-auto">
+					<div class="mt-4 overflow-x-auto rounded-xl" style="-webkit-overflow-scrolling: touch;">
 						<table class="w-full min-w-[500px] text-left text-sm">
 							<thead>
 								<tr class="border-b border-[var(--border)]">
@@ -588,7 +588,7 @@
 						icon="inbox"
 					/>
 				{:else}
-					<div class="mt-4 overflow-x-auto">
+					<div class="mt-4 overflow-x-auto rounded-xl" style="-webkit-overflow-scrolling: touch;">
 						<table class="w-full min-w-[600px] text-left text-sm">
 							<thead>
 								<tr class="border-b border-[var(--border)]">
@@ -687,7 +687,7 @@
 						icon="payment"
 					/>
 				{:else}
-					<div class="mt-4 overflow-x-auto">
+					<div class="mt-4 overflow-x-auto rounded-xl" style="-webkit-overflow-scrolling: touch;">
 						<table class="w-full min-w-[500px] text-left text-sm">
 							<thead>
 								<tr class="border-b border-[var(--border)]">

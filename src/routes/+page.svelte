@@ -13,13 +13,24 @@
 
 		<div class="mt-10 flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] p-6 shadow-[var(--shadow)]">
 			{#if data.loggedIn}
-				<a
-					href="/dashboard"
-					class="inline-flex items-center justify-center rounded-xl px-6 py-3.5 text-base font-semibold text-white shadow-[var(--shadow)] transition-[var(--transition)] hover:opacity-95"
-					style="background: linear-gradient(135deg, var(--brand) 0%, var(--brand-light) 100%);"
-				>
-					Open dashboard
-				</a>
+				{#if data.canAccessBusiness}
+					<a
+						href="/dashboard"
+						class="inline-flex items-center justify-center rounded-xl px-6 py-3.5 text-base font-semibold text-white shadow-[var(--shadow)] transition-[var(--transition)] hover:opacity-95"
+						style="background: linear-gradient(135deg, var(--brand) 0%, var(--brand-light) 100%);"
+					>
+						Open business dashboard
+					</a>
+				{/if}
+				{#if data.canAccessAcademy}
+					<a
+						href="/academy/dashboard"
+						class="inline-flex items-center justify-center rounded-xl px-6 py-3.5 text-base font-semibold text-white shadow-[var(--shadow)] transition-[var(--transition)] hover:opacity-95"
+						style="background: linear-gradient(135deg, #3469b2 0%, #5254a3 100%);"
+					>
+						Open academy dashboard
+					</a>
+				{/if}
 			{:else}
 				<a
 					href="/login"

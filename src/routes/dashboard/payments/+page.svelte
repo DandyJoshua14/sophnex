@@ -113,45 +113,45 @@
 	<title>Payments – Dashboard</title>
 </svelte:head>
 
-<div class="space-y-6">
+<div class="min-w-0 space-y-6">
 	<div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-		<div>
-			<h1 class="text-2xl font-bold tracking-tight text-[var(--text-primary)]">Payments</h1>
+		<div class="min-w-0">
+			<h1 class="text-xl font-bold tracking-tight text-[var(--text-primary)] sm:text-2xl">Payments</h1>
 			<p class="mt-0.5 text-sm text-[var(--text-muted)]">Track and record payments</p>
 		</div>
 		<button
 			type="button"
 			onclick={() => (addModalOpen = true)}
-			class="inline-flex items-center justify-center rounded-xl px-4 py-2.5 text-sm font-semibold text-white shadow-[var(--shadow)] transition-[var(--transition)] hover:opacity-95"
+			class="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl px-4 py-2.5 text-sm font-semibold text-white shadow-[var(--shadow)] transition-[var(--transition)] hover:opacity-95"
 			style="background: linear-gradient(135deg, var(--brand) 0%, var(--brand-light) 100%);"
 		>
 			Add payment
 		</button>
 	</div>
 
-	<form method="get" action="/dashboard/payments" class="flex flex-wrap items-center gap-2">
-		<input type="text" name="q" value={data.search ?? ''} placeholder="Search by invoice ID or client name" class="rounded-xl border border-[var(--border)] bg-white px-3 py-2 text-sm shadow-[var(--shadow-sm)] min-w-[200px]" />
-		<input type="date" name="from" value={data.from ?? ''} class="rounded-xl border border-[var(--border)] bg-white px-3 py-2 text-sm shadow-[var(--shadow-sm)]" />
-		<input type="date" name="to" value={data.to ?? ''} class="rounded-xl border border-[var(--border)] bg-white px-3 py-2 text-sm shadow-[var(--shadow-sm)]" />
-		<select name="method" class="rounded-xl border border-[var(--border)] bg-white px-3 py-2 text-sm shadow-[var(--shadow-sm)]">
+	<form method="get" action="/dashboard/payments" class="flex min-w-0 flex-wrap items-center gap-2">
+		<input type="text" name="q" value={data.search ?? ''} placeholder="Search by invoice or client" class="min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-white px-3 py-2 text-sm shadow-[var(--shadow-sm)] sm:min-w-[180px] sm:flex-initial" />
+		<input type="date" name="from" value={data.from ?? ''} class="min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-white px-3 py-2 text-sm shadow-[var(--shadow-sm)] sm:flex-initial" />
+		<input type="date" name="to" value={data.to ?? ''} class="min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-white px-3 py-2 text-sm shadow-[var(--shadow-sm)] sm:flex-initial" />
+		<select name="method" class="min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-white px-3 py-2 text-sm shadow-[var(--shadow-sm)] sm:flex-initial">
 			<option value="">All methods</option>
 			<option value="Bank Transfer" selected={data.method === 'Bank Transfer'}>Bank Transfer</option>
 			<option value="Cash" selected={data.method === 'Cash'}>Cash</option>
 			<option value="Card" selected={data.method === 'Card'}>Card</option>
 			<option value="Marked paid" selected={data.method === 'Marked paid'}>Marked paid</option>
 		</select>
-		<button type="submit" class="rounded-xl border border-[var(--border)] bg-white px-3 py-2 text-sm font-medium shadow-[var(--shadow-sm)] hover:bg-[var(--brand-muted)]">Filter</button>
+		<button type="submit" class="min-h-[44px] flex-1 rounded-xl border border-[var(--border)] bg-white px-3 py-2 text-sm font-medium shadow-[var(--shadow-sm)] hover:bg-[var(--brand-muted)] sm:flex-initial">Filter</button>
 	</form>
 
-	<div class="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] shadow-[var(--shadow)]">
-		<table class="min-w-full divide-y divide-[var(--border)] text-left text-sm">
+	<div class="min-w-0 overflow-x-auto rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] shadow-[var(--shadow)]" style="-webkit-overflow-scrolling: touch;">
+		<table class="min-w-[600px] divide-y divide-[var(--border)] text-left text-sm">
 			<thead>
 				<tr style="background: linear-gradient(90deg, var(--brand-muted) 0%, transparent 100%);">
-					<th class="px-4 py-3.5 font-semibold text-[var(--text-primary)]">Date</th>
-					<th class="px-4 py-3.5 font-semibold text-[var(--text-primary)]">Name / Invoice</th>
-					<th class="px-4 py-3.5 font-semibold text-[var(--text-primary)] text-right">Amount</th>
-					<th class="px-4 py-3.5 font-semibold text-[var(--text-primary)]">Method</th>
-					<th class="px-4 py-3.5 font-semibold text-[var(--text-primary)]">Notes</th>
+					<th class="px-3 py-3 font-semibold text-[var(--text-primary)] sm:px-4 sm:py-3.5">Date</th>
+					<th class="px-3 py-3 font-semibold text-[var(--text-primary)] sm:px-4 sm:py-3.5">Name / Invoice</th>
+					<th class="px-3 py-3 font-semibold text-[var(--text-primary)] text-right sm:px-4 sm:py-3.5">Amount</th>
+					<th class="px-3 py-3 font-semibold text-[var(--text-primary)] sm:px-4 sm:py-3.5">Method</th>
+					<th class="px-3 py-3 font-semibold text-[var(--text-primary)] sm:px-4 sm:py-3.5">Notes</th>
 				</tr>
 			</thead>
 			<tbody class="divide-y divide-[var(--border)] bg-white">
@@ -164,8 +164,8 @@
 				{:else}
 					{#each data.payments ?? [] as pay}
 						<tr class="transition-[var(--transition)] hover:bg-[var(--brand-muted)]/30">
-							<td class="px-4 py-3 text-[var(--text-secondary)]">{pay.payment_date ? new Date(pay.payment_date).toLocaleDateString() : '—'}</td>
-							<td class="px-4 py-3">
+							<td class="px-3 py-3 text-[var(--text-secondary)] sm:px-4">{pay.payment_date ? new Date(pay.payment_date).toLocaleDateString() : '—'}</td>
+							<td class="px-3 py-3 sm:px-4">
 								<div class="font-medium text-[var(--text-primary)]">{(pay as { invoice_client_name?: string }).invoice_client_name ?? '—'}</div>
 								{#if pay.invoice_id}
 									<a href="/invoice/{pay.invoice_id}" class="text-sm text-[var(--brand)] hover:underline">{pay.invoice_id}</a>
@@ -173,9 +173,9 @@
 									<span class="text-sm text-[var(--text-muted)]">—</span>
 								{/if}
 							</td>
-							<td class="px-4 py-3 text-right tabular-nums font-semibold text-emerald-700">{formatCurrency(pay.amount ?? 0)}</td>
-							<td class="px-4 py-3 text-[var(--text-secondary)]">{pay.payment_method ?? '—'}</td>
-							<td class="px-4 py-3 text-[var(--text-muted)]">{pay.notes ?? '—'}</td>
+							<td class="px-3 py-3 text-right tabular-nums font-semibold text-emerald-700 sm:px-4">{formatCurrency(pay.amount ?? 0)}</td>
+							<td class="px-3 py-3 text-[var(--text-secondary)] sm:px-4">{pay.payment_method ?? '—'}</td>
+							<td class="px-3 py-3 text-[var(--text-muted)] sm:px-4">{pay.notes ?? '—'}</td>
 						</tr>
 					{/each}
 				{/if}
@@ -184,14 +184,14 @@
 	</div>
 
 	{#if data.totalPages > 1}
-		<div class="flex flex-wrap items-center justify-between gap-4">
-			<p class="text-sm text-[var(--text-muted)]">Page {data.page} of {data.totalPages} ({data.total} total)</p>
+		<div class="flex min-w-0 flex-wrap items-center justify-between gap-3 sm:gap-4">
+			<p class="text-xs text-[var(--text-muted)] sm:text-sm">Page {data.page} of {data.totalPages} ({data.total} total)</p>
 			<div class="flex gap-2">
 				{#if data.page > 1}
-					<a href="{buildUrl({ q: data.search ?? '', from: data.from ?? '', to: data.to ?? '', method: data.method ?? '' })}&page={data.page - 1}" class="rounded-xl border border-[var(--border)] bg-white px-3 py-2 text-sm font-medium shadow-[var(--shadow-sm)] hover:bg-[var(--brand-muted)]">Previous</a>
+					<a href="{buildUrl({ q: data.search ?? '', from: data.from ?? '', to: data.to ?? '', method: data.method ?? '' })}&page={data.page - 1}" class="min-h-[44px] min-w-[44px] rounded-xl border border-[var(--border)] bg-white px-3 py-2 text-sm font-medium shadow-[var(--shadow-sm)] hover:bg-[var(--brand-muted)]">Previous</a>
 				{/if}
 				{#if data.page < data.totalPages}
-					<a href="{buildUrl({ q: data.search ?? '', from: data.from ?? '', to: data.to ?? '', method: data.method ?? '' })}&page={data.page + 1}" class="rounded-xl border border-[var(--border)] bg-white px-3 py-2 text-sm font-medium shadow-[var(--shadow-sm)] hover:bg-[var(--brand-muted)]">Next</a>
+					<a href="{buildUrl({ q: data.search ?? '', from: data.from ?? '', to: data.to ?? '', method: data.method ?? '' })}&page={data.page + 1}" class="min-h-[44px] min-w-[44px] rounded-xl border border-[var(--border)] bg-white px-3 py-2 text-sm font-medium shadow-[var(--shadow-sm)] hover:bg-[var(--brand-muted)]">Next</a>
 				{/if}
 			</div>
 		</div>

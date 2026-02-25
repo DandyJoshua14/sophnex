@@ -1,0 +1,113 @@
+/* Sophnex Academy brand – Navy Night, Steel Blue, Slate Indigo, Coral Red, Aqua Green */
+
+.academy-theme {
+	--academy-navy: #10112a;
+	--academy-steel: #3469b2;
+	--academy-slate: #5254a3;
+	--academy-coral: #ff5e5e;
+	--academy-aqua: #00c2a8;
+	--academy-white: #ffffff;
+	--academy-surface: #0d0e1a;
+	--academy-card: linear-gradient(135deg, rgba(52, 105, 178, 0.15) 0%, rgba(82, 84, 163, 0.2) 100%);
+	--academy-sidebar: linear-gradient(180deg, #1a1b2e 0%, #16172a 50%, #10112a 100%);
+	--academy-font-heading: 'Exo 2', system-ui, sans-serif;
+	--academy-font-body: 'Lato', system-ui, sans-serif;
+	--academy-transition: 200ms cubic-bezier(0.4, 0, 0.2, 1);
+	--academy-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
+}
+
+.academy-theme body {
+	font-family: var(--academy-font-body);
+}
+
+.academy-theme h1,
+.academy-theme h2,
+.academy-theme h3 {
+	font-family: var(--academy-font-heading);
+}
+
+/* Form inputs – consistent height, focus and transition (text, search, email, tel, number) */
+.academy-theme .academy-input,
+.academy-theme input.academy-input,
+.academy-theme select.academy-input,
+.academy-theme textarea.academy-input {
+	min-height: 2.75rem;
+	transition: border-color var(--academy-transition), box-shadow var(--academy-transition);
+}
+.academy-theme .academy-input:hover,
+.academy-theme input.academy-input:hover,
+.academy-theme select.academy-input:hover,
+.academy-theme textarea.academy-input:hover {
+	border-color: rgba(255, 255, 255, 0.25);
+}
+.academy-theme .academy-input:focus,
+.academy-theme input.academy-input:focus,
+.academy-theme select.academy-input:focus,
+.academy-theme textarea.academy-input:focus {
+	outline: none;
+}
+.academy-theme select.academy-input {
+	appearance: none;
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='rgba(255,255,255,0.6)'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M19 9l-7 7-7-7'/%3E%3C/svg%3E");
+	background-repeat: no-repeat;
+	background-position: right 0.75rem center;
+	background-size: 1.25rem;
+	padding-right: 2.5rem;
+}
+
+/* Checkbox – aligned with academy theme */
+.academy-theme .academy-checkbox {
+	accent-color: var(--academy-steel);
+	width: 1.125rem;
+	height: 1.125rem;
+	border-radius: 0.25rem;
+}
+.academy-theme .academy-checkbox:focus {
+	outline: none;
+	box-shadow: 0 0 0 2px var(--academy-navy), 0 0 0 4px var(--academy-steel);
+}
+
+/* Card hover – subtle lift and glow */
+.academy-card-hover {
+	transition: transform var(--academy-transition), box-shadow var(--academy-transition);
+}
+.academy-card-hover:hover {
+	transform: translateY(-2px);
+	box-shadow: var(--academy-shadow);
+}
+
+/* Primary button */
+.academy-btn-primary {
+	transition: opacity var(--academy-transition), transform var(--academy-transition);
+}
+.academy-btn-primary:hover {
+	opacity: 0.95;
+	transform: translateY(-1px);
+}
+.academy-btn-primary:active {
+	transform: translateY(0);
+}
+
+/* Secondary / outline button */
+.academy-btn-secondary {
+	transition: background-color var(--academy-transition), border-color var(--academy-transition);
+}
+.academy-btn-secondary:hover {
+	background-color: rgba(255, 255, 255, 0.1);
+	border-color: rgba(255, 255, 255, 0.3);
+}
+
+/* Stat card number animation (optional) */
+.academy-stat-value {
+	letter-spacing: -0.02em;
+}
+
+/* Circuit-style accent (subtle grid/dots) */
+.academy-circuit::before {
+	content: '';
+	position: absolute;
+	inset: 0;
+	background-image: radial-gradient(circle at 1px 1px, rgba(52, 105, 178, 0.12) 1px, transparent 0);
+	background-size: 20px 20px;
+	pointer-events: none;
+}

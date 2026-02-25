@@ -1,0 +1,7 @@
+{
+  "name": "node-domexception",
+  "version": "1.0.0",
+  "description": "Stub using platform native DOMException (replaces deprecated package)",
+  "main": "index.js",
+  "type": "commonjs"
+}

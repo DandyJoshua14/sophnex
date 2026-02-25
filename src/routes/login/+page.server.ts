@@ -1,11 +1,14 @@
 import { redirect } from '@sveltejs/kit';
 import type { RequestEvent } from '@sveltejs/kit';
+import { isBusinessUser, isAcademyUser } from '$lib/academy/types';
 
 export async function load(event: RequestEvent) {
-	// If already logged in, redirect to dashboard (or redirect param)
-	if (event.locals.user) {
-		const redirectTo = event.url.searchParams.get('redirect') || '/dashboard';
-		throw redirect(303, redirectTo);
+	if (!event.locals.user) {
+		return { error: event.url.searchParams.get('error') ?? null };
 	}
-	return {};
+	const email = event.locals.user.email?.toLowerCase() ?? null;
+	const redirectTo = event.url.searchParams.get('redirect');
+	if (redirectTo) throw redirect(303, redirectTo);
+	if (isBusinessUser(email) || isAcademyUser(email)) throw redirect(303, '/dashboard');
+	throw redirect(303, '/login?error=no-access');
 }

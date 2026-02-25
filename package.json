@@ -44,6 +44,11 @@
 	},
 	"dependencies": {
 		"@supabase/ssr": "^0.8.0",
-		"@supabase/supabase-js": "^2.97.0"
+		"@supabase/supabase-js": "^2.97.0",
+		"qrcode": "^1.5.4"
+	},
+	"overrides": {
+		"fetch-blob": "^4.0.0",
+		"node-domexception": "file:./patches/node-domexception"
 	}
 }

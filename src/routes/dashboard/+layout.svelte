@@ -1,9 +1,8 @@
 <script lang="ts">
-	import { page } from '$app/stores';
+	import { page, navigating } from '$app/stores';
 	import { fly } from 'svelte/transition';
-	import { createClient } from '$lib/supabase/client';
-	import { goto } from '$app/navigation';
 	import Toast from '$lib/components/Toast.svelte';
+	import PageLoader from '$lib/components/PageLoader.svelte';
 
 	let { data, children } = $props();
 	let sidebarOpen = $state(true);
@@ -23,11 +22,6 @@
 		return $page.url.pathname.startsWith(href);
 	}
 
-	async function logout() {
-		const supabase = createClient();
-		await supabase.auth.signOut();
-		goto('/login', { replaceState: true });
-	}
 </script>
 
 <div class="flex min-h-screen bg-[var(--surface)]">
@@ -37,7 +31,7 @@
 		style="background: linear-gradient(180deg, var(--brand-dark) 0%, var(--brand) 40%, var(--brand-light) 100%); box-shadow: 4px 0 24px rgb(9 1 56 / 0.15);"
 	>
 		<!-- Logo header: light background so dark logo is visible -->
-		<div class="flex h-16 shrink-0 items-center justify-between border-b border-white/10 px-4">
+		<div class="flex h-14 shrink-0 items-center justify-between border-b border-white/10 px-3 sm:h-16 sm:px-4" style="padding-left: max(0.75rem, env(safe-area-inset-left));">
 			<a href="/dashboard" class="flex items-center overflow-hidden rounded-lg bg-white/95 px-2 py-1.5" aria-label="Sophnex Solutions – Dashboard">
 				<img src="/logo.png" alt="Sophnex Solutions" class="h-8 w-auto shrink-0 object-contain object-left" width="120" height="32" />
 			</a>
@@ -89,36 +83,36 @@
 		></button>
 	{/if}
 
-	<!-- Main content: margin-left so it sits beside fixed sidebar on desktop -->
-	<div class="flex min-w-0 flex-1 flex-col lg:ml-64">
+	<!-- Main content: margin-left so it sits beside fixed sidebar on desktop. When user menu is open, raise stacking context so dropdown is above overlay -->
+	<div class="flex min-w-0 flex-1 flex-col lg:ml-64 {userMenuOpen ? 'relative z-[50]' : ''}">
 		<!-- Header with user dropdown -->
 		<header
-			class="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-[var(--border)] bg-[var(--surface-elevated)] px-4 shadow-[var(--shadow-sm)]"
-			style="background: linear-gradient(90deg, var(--surface-elevated) 0%, rgba(248,250,252,0.98) 100%);"
+			class="sticky top-0 z-20 flex h-14 min-h-[3.5rem] items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface-elevated)] px-3 shadow-[var(--shadow-sm)] sm:h-16 sm:px-4"
+			style="background: linear-gradient(90deg, var(--surface-elevated) 0%, rgba(248,250,252,0.98) 100%); padding-left: max(0.75rem, env(safe-area-inset-left)); padding-right: max(0.75rem, env(safe-area-inset-right));"
 		>
 			<button
 				type="button"
 				onclick={() => (mobileMenuOpen = true)}
-				class="rounded-xl p-2.5 text-[var(--text-secondary)] transition-[var(--transition)] hover:bg-[var(--brand-muted)] hover:text-[var(--brand)] lg:hidden"
+				class="min-h-[44px] min-w-[44px] rounded-xl p-2.5 text-[var(--text-secondary)] transition-[var(--transition)] hover:bg-[var(--brand-muted)] hover:text-[var(--brand)] lg:hidden"
 				aria-label="Open menu"
 			>
 				<svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" /></svg>
 			</button>
-			<div class="flex-1 lg:flex-none"></div>
+			<div class="min-w-0 flex-1 lg:flex-none"></div>
 
-			<div class="relative flex items-center gap-3">
+			<div class="relative flex min-w-0 shrink-0 items-center gap-2 sm:gap-3">
 				{#if data.user}
 					<button
 						type="button"
 						onclick={() => (userMenuOpen = !userMenuOpen)}
-						class="flex items-center gap-2 rounded-xl border border-[var(--border)] bg-white px-3 py-2 shadow-[var(--shadow-sm)] transition-[var(--transition)] hover:border-[var(--brand)]/30 hover:shadow-[var(--shadow)]"
+						class="flex min-h-[44px] items-center gap-2 rounded-xl border border-[var(--border)] bg-white px-2 py-2 shadow-[var(--shadow-sm)] transition-[var(--transition)] hover:border-[var(--brand)]/30 hover:shadow-[var(--shadow)] sm:px-3"
 						aria-expanded={userMenuOpen}
 						aria-haspopup="true"
 					>
-						<div class="flex h-8 w-8 items-center justify-center rounded-lg text-sm font-semibold text-white" style="background: linear-gradient(135deg, var(--brand) 0%, var(--brand-light) 100%);">
+						<div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-semibold text-white" style="background: linear-gradient(135deg, var(--brand) 0%, var(--brand-light) 100%);">
 							{(data.user.name || data.user.email || 'U').slice(0, 1).toUpperCase()}
 						</div>
-						<span class="max-w-[140px] truncate text-sm font-medium text-[var(--text-primary)]">{data.user.name || data.user.email}</span>
+						<span class="hidden max-w-[120px] truncate text-sm font-medium text-[var(--text-primary)] sm:inline-block md:max-w-[140px]">{data.user.name || data.user.email}</span>
 						<svg class="h-4 w-4 text-[var(--text-muted)] transition-transform {userMenuOpen ? 'rotate-180' : ''}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" /></svg>
 					</button>
 					{#if userMenuOpen}
@@ -127,14 +121,13 @@
 								<p class="truncate text-sm font-medium text-[var(--text-primary)]">{data.user.name || 'User'}</p>
 								<p class="truncate text-xs text-[var(--text-muted)]">{data.user.email}</p>
 							</div>
-							<button
-								type="button"
-								onclick={() => { userMenuOpen = false; logout(); }}
+							<a
+								href="/logout"
 								class="flex w-full items-center gap-2 px-4 py-2 text-left text-sm text-red-600 transition-[var(--transition)] hover:bg-red-50"
 							>
 								<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
 								Sign out
-							</button>
+							</a>
 						</div>
 					{/if}
 				{:else}
@@ -145,12 +138,18 @@
 			</div>
 		</header>
 
-		<main class="flex-1 p-4 md:p-6">
-			{#key $page.url.pathname}
-				<div in:fly={{ duration: 200, y: 6 }} out:fly={{ duration: 150, y: -4 }} class="min-h-0">
-					{@render children()}
+		<main class="min-w-0 flex-1 p-3 sm:p-4 md:p-6">
+			{#if $navigating}
+				<div class="flex min-h-[50vh] flex-1 items-center justify-center py-12" role="region" aria-label="Loading">
+					<PageLoader message="Loading…" size="lg" />
 				</div>
-			{/key}
+			{:else}
+				{#key $page.url.pathname}
+					<div in:fly={{ duration: 200, y: 6 }} out:fly={{ duration: 150, y: -4 }} class="min-h-0">
+						{@render children()}
+					</div>
+				{/key}
+			{/if}
 		</main>
 	</div>
 </div>

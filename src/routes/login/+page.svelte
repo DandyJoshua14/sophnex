@@ -2,11 +2,16 @@
 	import { page } from '$app/stores';
 	import { goto } from '$app/navigation';
 
+	let { data } = $props();
 	let email = $state('');
 	let password = $state('');
 	let showPassword = $state(false);
 	let loading = $state(false);
 	let message = $state<{ type: 'success' | 'error'; text: string } | null>(null);
+
+	$effect(() => {
+		if (data?.error === 'no-access') message = { type: 'error', text: 'You do not have access to this system.' };
+	});
 
 	async function handleSubmit(e: SubmitEvent) {
 		e.preventDefault();
@@ -19,8 +24,8 @@
 			message = { type: 'error', text: error.message };
 			return;
 		}
-		const redirectTo = $page.url.searchParams.get('redirect') || '/dashboard';
-		goto(redirectTo, { replaceState: true });
+		// Redirect by role is done in +page.server.ts on next load; go to root to get correct dashboard
+		goto($page.url.searchParams.get('redirect') || '/', { replaceState: true });
 	}
 </script>
 
