@@ -1,7 +1,10 @@
 import { redirect } from '@sveltejs/kit';
 import { createClient } from '$lib/supabase/server';
+import { startSupabaseKeepAlive } from '$lib/supabase/keepAlive';
 import { isBusinessUser, isAcademyUser } from '$lib/academy/types';
 import type { Handle } from '@sveltejs/kit';
+
+startSupabaseKeepAlive();
 
 const publicPaths = ['/', '/login'];
 const publicInvoicePattern = /^\/invoice\/[^/]+$/;
