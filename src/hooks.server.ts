@@ -9,13 +9,16 @@ startSupabaseKeepAlive();
 const publicPaths = ['/', '/login'];
 const publicInvoicePattern = /^\/invoice\/[^/]+$/;
 const publicAcademyPaths = ['/academy/register'];
+const publicEventPattern = /^\/event\/[^/]+$/;
 const academyPathPrefix = '/academy';
 const apiAcademyPrefix = '/api/academy';
+const apiEventsPrefix = '/api/events';
 
 function isPublicPath(pathname: string): boolean {
 	if (publicPaths.includes(pathname)) return true;
 	if (publicInvoicePattern.test(pathname) && !pathname.includes('/edit')) return true;
 	if (publicAcademyPaths.includes(pathname)) return true;
+	if (publicEventPattern.test(pathname)) return true;
 	return false;
 }
 
@@ -30,8 +33,8 @@ function isAcademyRoute(pathname: string): boolean {
 export const handle: Handle = async ({ event, resolve }) => {
 	const pathname = event.url.pathname;
 
-	// API routes that use their own verification (webhook, external-register) — no auth required
-	if (pathname === '/api/academy/paystack/webhook' || pathname === '/api/academy/external-register') {
+	// API routes that use their own verification (webhook, external-register, cron) — no auth required
+	if (pathname === '/api/academy/paystack/webhook' || pathname === '/api/academy/external-register' || pathname.startsWith('/api/events/')) {
 		return resolve(event);
 	}
 

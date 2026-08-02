@@ -1,0 +1,93 @@
+import { fail, redirect } from '@sveltejs/kit';
+import type { PageServerLoad, Actions } from './$types';
+import { createAdminClient } from '$lib/supabase/server';
+import { sendEventReminder } from '$lib/events/email';
+import { checkInAttendee, getEventWithDetails, getRegistrations, getCheckinsForEvent } from '$lib/events/db';
+import { error } from '@sveltejs/kit';
+
+export const load: PageServerLoad = async ({ params }) => {
+	const supabase = createAdminClient();
+	try {
+		const event = await getEventWithDetails(supabase, params.id);
+		const { data: registrations, total: regTotal } = await getRegistrations(supabase, params.id, { limit: 100 });
+		const checkins = await getCheckinsForEvent(supabase, params.id);
+		const publicUrl = `/event/${params.id}`;
+		return { event, registrations, regTotal, checkins, publicUrl };
+	} catch (e) {
+		throw error(404, 'Event not found');
+	}
+};
+
+export const actions: Actions = {
+	checkin: async ({ request, params }) => {
+		const formData = await request.formData();
+		const code = formData.get('code') as string;
+		if (!code) return fail(400, { checkinError: 'Code is required' });
+
+		const supabase = createAdminClient();
+		const { data: reg } = await supabase
+			.from('event_registrations')
+			.select('id, status')
+			.eq('check_in_code', code.toUpperCase())
+			.eq('event_id', params.id)
+			.maybeSingle();
+
+		if (!reg) return fail(400, { checkinError: 'Registration not found' });
+		if (reg.status === 'cancelled') return fail(400, { checkinError: 'This registration is cancelled' });
+
+		const result = await checkInAttendee(supabase, reg.id);
+		if (result.alreadyCheckedIn) return fail(400, { checkinError: 'Already checked in' });
+		return { checkinSuccess: true };
+	},
+
+	toggleStatus: async ({ request, params }) => {
+		const formData = await request.formData();
+		const eventId = params.id;
+		const newStatus = formData.get('status') as string;
+		const supabase = createAdminClient();
+		await supabase.from('events').update({ status: newStatus, updated_at: new Date().toISOString() }).eq('id', eventId);
+		return { statusUpdated: true };
+	},
+
+	sendReminders: async ({ params }) => {
+		const supabase = createAdminClient();
+		const { data: event } = await supabase.from('events').select('*').eq('id', params.id).single();
+		if (!event) return fail(404, { reminderError: 'Event not found' });
+
+		const { data: regs } = await supabase
+			.from('event_registrations')
+			.select('full_name, email, event_ticket_types(name)')
+			.eq('event_id', params.id)
+			.eq('status', 'confirmed');
+
+		if (!regs || regs.length === 0) return fail(400, { reminderError: 'No confirmed registrations' });
+
+		let sent = 0;
+		for (const reg of regs) {
+			const ttName = Array.isArray(reg.event_ticket_types)
+				? (reg.event_ticket_types[0] as { name: string } | undefined)?.name
+				: (reg.event_ticket_types as { name: string } | null)?.name;
+			const result = await sendEventReminder({
+				attendeeName: reg.full_name,
+				attendeeEmail: reg.email,
+				eventTitle: event.title,
+				eventDate: event.event_date,
+				eventTime: event.event_time,
+				venueName: event.venue_name ?? undefined,
+				venueAddress: event.venue_address ?? undefined,
+				ticketTypeName: ttName ?? 'General',
+				ticketPrice: 0,
+				themeColour: event.theme_colour,
+				eventId: event.id
+			});
+			if (result.sent) sent++;
+		}
+		return { reminderSuccess: `Sent ${sent} reminder(s)` };
+	},
+
+	delete: async ({ params }) => {
+		const supabase = createAdminClient();
+		await supabase.from('events').delete().eq('id', params.id);
+		throw redirect(303, '/dashboard/events');
+	}
+};

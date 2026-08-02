@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createAdminClient } from './server';
+import { env } from '$env/dynamic/private';
 
 /** Between pings (ms). Supabase free projects pause after extended inactivity. */
 const INTERVAL_MIN_MS = 4 * 60 * 1000;
@@ -29,7 +30,7 @@ function pickRandomPing(supabase: SupabaseClient): Promise<unknown> {
  */
 export function startSupabaseKeepAlive(): void {
 	if (started) return;
-	if (!(import.meta.env.SUPABASE_SERVICE_ROLE_KEY ?? '')) return;
+	if (!(env.SUPABASE_SERVICE_ROLE_KEY ?? import.meta.env.SUPABASE_SERVICE_ROLE_KEY ?? '')) return;
 	started = true;
 
 	const scheduleNext = (): void => {

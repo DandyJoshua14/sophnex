@@ -45,7 +45,8 @@
 	"dependencies": {
 		"@supabase/ssr": "^0.8.0",
 		"@supabase/supabase-js": "^2.97.0",
-		"qrcode": "^1.5.4"
+		"qrcode": "^1.5.4",
+		"resend": "^6.18.1"
 	},
 	"overrides": {
 		"fetch-blob": "^4.0.0",
