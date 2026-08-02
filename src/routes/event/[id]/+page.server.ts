@@ -1,7 +1,7 @@
 import { fail } from '@sveltejs/kit';
 import type { PageServerLoad, Actions } from './$types';
 import { createAdminClient } from '$lib/supabase/server';
-import { getEventWithDetails, createRegistration, getRegistrationCountForTicketType, generateCheckInCode, getRegistrationByEmailAndEvent } from '$lib/events/db';
+import { getEventWithDetails, createRegistration, getRegistrationCountForTicketType, generateCheckInCode, getRegistrationByEmailAndEvent, resolveFlyerUrl } from '$lib/events/db';
 import { sendRegistrationConfirmation } from '$lib/events/email';
 import { error } from '@sveltejs/kit';
 
@@ -11,7 +11,8 @@ export const load: PageServerLoad = async ({ params }) => {
 		const event = await getEventWithDetails(supabase, params.id);
 		if (event.status === 'draft') throw error(404, 'Event not found');
 		if (event.status === 'cancelled') throw error(404, 'Event has been cancelled');
-		return { event };
+		const flyerUrl = await resolveFlyerUrl(supabase, event);
+		return { event: { ...event, flyer_url: flyerUrl } };
 	} catch (e: any) {
 		if (e?.status === 404) throw e;
 		throw error(404, 'Event not found');

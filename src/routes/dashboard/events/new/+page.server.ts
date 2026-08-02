@@ -29,7 +29,7 @@ export const actions: Actions = {
 			return fail(400, { error: 'Title, date, and time are required' });
 		}
 
-		let flyer_url: string | null = null;
+		let flyer_path: string | null = null;
 
 		const { data: event, error: eventError } = await supabase
 			.from('events')
@@ -55,8 +55,8 @@ export const actions: Actions = {
 
 		if (flyer && flyer.size > 0) {
 			try {
-				flyer_url = await uploadFlyer(supabase, event.id, flyer);
-				await supabase.from('events').update({ flyer_url }).eq('id', event.id);
+				flyer_path = await uploadFlyer(supabase, event.id, flyer);
+				await supabase.from('events').update({ flyer_url: flyer_path }).eq('id', event.id);
 			} catch (e) {
 				console.error('Flyer upload failed:', e);
 			}

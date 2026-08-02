@@ -195,17 +195,29 @@ export async function uploadFlyer(supabase: SupabaseClient, eventId: string, fil
 	const path = `events/${eventId}.${ext}`;
 	const { error } = await supabase.storage.from('event-flyers').upload(path, file, { upsert: true });
 	if (error) throw error;
-	const { data: urlData } = supabase.storage.from('event-flyers').getPublicUrl(path);
-	return urlData.publicUrl;
+	return path;
 }
 
-export async function getFlyerSignedUrl(supabase: SupabaseClient, flyerUrl: string) {
-	if (!flyerUrl) return null;
-	const path = flyerUrl.split('/event-flyers/')?.[1];
-	if (!path) return null;
-	const { data, error } = await supabase.storage.from('event-flyers').createSignedUrl(path, 3600);
+export async function getFlyerSignedUrl(supabase: SupabaseClient, flyerPath: string | null): Promise<string | null> {
+	if (!flyerPath) return null;
+	const { data, error } = await supabase.storage.from('event-flyers').createSignedUrl(flyerPath, 3600);
 	if (error) return null;
 	return data.signedUrl;
+}
+
+export async function resolveFlyerUrl(supabase: SupabaseClient, event: { flyer_url: string | null }): Promise<string | null> {
+	if (!event.flyer_url) return null;
+	if (event.flyer_url.startsWith('http')) return event.flyer_url;
+	return getFlyerSignedUrl(supabase, event.flyer_url);
+}
+
+export async function resolveEventsFlyers<T extends { flyer_url: string | null }>(supabase: SupabaseClient, events: T[]): Promise<T[]> {
+	return Promise.all(
+		events.map(async (e) => ({
+			...e,
+			flyer_url: await resolveFlyerUrl(supabase, e)
+		}))
+	);
 }
 
 // ─── Helpers ─────────────────────────────────────────────

@@ -2,17 +2,54 @@ import { fail, redirect } from '@sveltejs/kit';
 import type { PageServerLoad, Actions } from './$types';
 import { createAdminClient } from '$lib/supabase/server';
 import { sendEventReminder } from '$lib/events/email';
-import { checkInAttendee, getEventWithDetails, getRegistrations, getCheckinsForEvent } from '$lib/events/db';
+import { checkInAttendee, getEventWithDetails, getRegistrations, getCheckinsForEvent, resolveFlyerUrl } from '$lib/events/db';
 import { error } from '@sveltejs/kit';
 
 export const load: PageServerLoad = async ({ params }) => {
 	const supabase = createAdminClient();
 	try {
 		const event = await getEventWithDetails(supabase, params.id);
+		const flyerUrl = await resolveFlyerUrl(supabase, event);
 		const { data: registrations, total: regTotal } = await getRegistrations(supabase, params.id, { limit: 100 });
 		const checkins = await getCheckinsForEvent(supabase, params.id);
 		const publicUrl = `/event/${params.id}`;
-		return { event, registrations, regTotal, checkins, publicUrl };
+
+		// Ticket breakdown
+		const ticketBreakdown = await Promise.all(
+			(event.ticket_types ?? []).map(async (tt) => {
+				const { count: pendingCount } = await supabase
+					.from('event_registrations')
+					.select('id', { count: 'exact', head: true })
+					.eq('ticket_type_id', tt.id)
+					.eq('status', 'pending');
+				const { count: waitlistedCount } = await supabase
+					.from('event_registrations')
+					.select('id', { count: 'exact', head: true })
+					.eq('ticket_type_id', tt.id)
+					.eq('status', 'waitlisted');
+				return {
+					...tt,
+					pending_count: pendingCount ?? 0,
+					waitlisted_count: waitlistedCount ?? 0,
+					remaining: tt.capacity ? tt.capacity - tt.sold_count : null
+				};
+			})
+		);
+
+		// Revenue
+		const { data: paidRegs } = await supabase
+			.from('event_registrations')
+			.select('event_ticket_types(price)')
+			.eq('event_id', params.id)
+			.eq('status', 'confirmed');
+		const revenue = (paidRegs ?? []).reduce((sum, r) => {
+			const price = Array.isArray(r.event_ticket_types)
+				? (r.event_ticket_types[0] as { price: number } | undefined)?.price ?? 0
+				: (r.event_ticket_types as { price: number } | null)?.price ?? 0;
+			return sum + price;
+		}, 0);
+
+		return { event: { ...event, flyer_url: flyerUrl }, registrations, regTotal, checkins, publicUrl, ticketBreakdown, revenue };
 	} catch (e) {
 		throw error(404, 'Event not found');
 	}

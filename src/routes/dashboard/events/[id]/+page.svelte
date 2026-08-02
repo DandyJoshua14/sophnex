@@ -119,18 +119,22 @@
 			<div class="rounded-2xl border border-[var(--border)] bg-white p-5">
 				<p class="text-xs font-medium text-[var(--text-muted)]">Registrations</p>
 				<p class="mt-1 text-2xl font-bold" style="color: {event.theme_colour};">{data.regTotal}</p>
+				<p class="mt-0.5 text-xs text-[var(--text-muted)]">{event.capacity ? `${Math.round((data.regTotal / event.capacity) * 100)}% of capacity` : 'No limit'}</p>
 			</div>
 			<div class="rounded-2xl border border-[var(--border)] bg-white p-5">
 				<p class="text-xs font-medium text-[var(--text-muted)]">Checked In</p>
 				<p class="mt-1 text-2xl font-bold text-emerald-600">{data.checkins?.length ?? 0}</p>
+				<p class="mt-0.5 text-xs text-[var(--text-muted)]">{data.regTotal > 0 ? `${Math.round(((data.checkins?.length ?? 0) / data.regTotal) * 100)}% attendance` : 'No registrations'}</p>
+			</div>
+			<div class="rounded-2xl border border-[var(--border)] bg-white p-5">
+				<p class="text-xs font-medium text-[var(--text-muted)]">Revenue</p>
+				<p class="mt-1 text-2xl font-bold text-[var(--text-primary)]">₦{(data.revenue ?? 0).toLocaleString()}</p>
+				<p class="mt-0.5 text-xs text-[var(--text-muted)]">{event.ticket_types?.length ?? 0} ticket type(s)</p>
 			</div>
 			<div class="rounded-2xl border border-[var(--border)] bg-white p-5">
 				<p class="text-xs font-medium text-[var(--text-muted)]">Capacity</p>
 				<p class="mt-1 text-2xl font-bold text-[var(--text-primary)]">{event.capacity ?? '∞'}</p>
-			</div>
-			<div class="rounded-2xl border border-[var(--border)] bg-white p-5">
-				<p class="text-xs font-medium text-[var(--text-muted)]">Tickets Sold</p>
-				<p class="mt-1 text-2xl font-bold text-[var(--text-primary)]">{event.ticket_types?.reduce((sum, t) => sum + t.sold_count, 0) ?? 0}</p>
+				<p class="mt-0.5 text-xs text-[var(--text-muted)]">{event.waitlist_enabled ? 'Waitlist enabled' : 'No waitlist'}</p>
 			</div>
 		</div>
 
@@ -141,16 +145,35 @@
 			</div>
 		{/if}
 
+		<!-- Ticket Breakdown -->
 		<div class="mt-6 rounded-2xl border border-[var(--border)] bg-white p-6">
-			<h3 class="mb-3 text-sm font-semibold text-[var(--text-primary)]">Ticket Types</h3>
-			<div class="space-y-2">
-				{#each event.ticket_types ?? [] as tt}
-					<div class="flex items-center justify-between rounded-xl bg-[var(--surface)] px-4 py-3">
-						<div>
-							<p class="text-sm font-medium text-[var(--text-primary)]">{tt.name}</p>
-							<p class="text-xs text-[var(--text-muted)]">{tt.sold_count} sold{tt.capacity ? ` / ${tt.capacity} max` : ''}</p>
+			<h3 class="mb-4 text-sm font-semibold text-[var(--text-primary)]">Ticket Breakdown</h3>
+			<div class="space-y-3">
+				{#each data.ticketBreakdown ?? [] as tt}
+					{@const pct = tt.capacity ? Math.round((tt.sold_count / tt.capacity) * 100) : null}
+					<div class="rounded-xl bg-[var(--surface)] p-4">
+						<div class="flex items-center justify-between">
+							<div>
+								<p class="text-sm font-medium text-[var(--text-primary)]">{tt.name}</p>
+								<p class="text-xs text-[var(--text-muted)]">{tt.sold_count} sold{tt.capacity ? ` / ${tt.capacity} max` : ''}</p>
+							</div>
+							<div class="text-right">
+								<p class="text-sm font-semibold" style="color: {event.theme_colour};">{tt.price > 0 ? `₦${tt.price.toLocaleString()}` : 'Free'}</p>
+								{#if pct !== null}
+									<p class="text-xs text-[var(--text-muted)]">{pct}% filled</p>
+								{/if}
+							</div>
 						</div>
-						<p class="text-sm font-semibold" style="color: {event.theme_colour};">{tt.price > 0 ? `₦${tt.price.toLocaleString()}` : 'Free'}</p>
+						{#if pct !== null}
+							<div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-gray-200">
+								<div class="h-full rounded-full transition-all" style="width: {pct}%; background: {event.theme_colour};"></div>
+							</div>
+						{/if}
+						{#if tt.remaining !== null && tt.remaining <= 10 && tt.remaining >= 0}
+							<p class="mt-1 text-xs text-amber-600">Only {tt.remaining} spot(s) left</p>
+						{:else if tt.waitlisted_count > 0}
+							<p class="mt-1 text-xs text-amber-600">{tt.waitlisted_count} on waitlist</p>
+						{/if}
 					</div>
 				{/each}
 			</div>

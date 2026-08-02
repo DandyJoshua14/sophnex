@@ -1,14 +1,15 @@
 import { fail, redirect } from '@sveltejs/kit';
 import type { PageServerLoad, Actions } from './$types';
 import { createAdminClient } from '$lib/supabase/server';
-import { uploadFlyer, getEventWithDetails } from '$lib/events/db';
+import { uploadFlyer, getEventWithDetails, resolveFlyerUrl } from '$lib/events/db';
 import { error } from '@sveltejs/kit';
 
 export const load: PageServerLoad = async ({ params }) => {
 	const supabase = createAdminClient();
 	try {
 		const event = await getEventWithDetails(supabase, params.id);
-		return { event };
+		const flyerUrl = await resolveFlyerUrl(supabase, event);
+		return { event: { ...event, flyer_url: flyerUrl } };
 	} catch (e) {
 		throw error(404, 'Event not found');
 	}
@@ -37,10 +38,10 @@ export const actions: Actions = {
 			return fail(400, { error: 'Title, date, and time are required' });
 		}
 
-		let flyer_url: string | null = null;
+		let flyer_path: string | null = null;
 		if (flyer && flyer.size > 0) {
 			try {
-				flyer_url = await uploadFlyer(supabase, eventId, flyer);
+				flyer_path = await uploadFlyer(supabase, eventId, flyer);
 			} catch (e) {
 				console.error('Flyer upload failed:', e);
 			}
@@ -60,7 +61,7 @@ export const actions: Actions = {
 			waitlist_enabled,
 			updated_at: new Date().toISOString()
 		};
-		if (flyer_url) updateData.flyer_url = flyer_url;
+		if (flyer_path) updateData.flyer_url = flyer_path;
 
 		const { error: updateError } = await supabase.from('events').update(updateData).eq('id', eventId);
 		if (updateError) return fail(400, { error: updateError.message });
