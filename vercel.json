@@ -1,0 +1,9 @@
+{
+	"functions": {
+		"src/routes/**/*.server.ts": {
+			"runtime": "@vercel/node@3"
+		}
+	},
+	"buildCommand": "npx svelte-kit sync && npx vite build",
+	"installCommand": "npm install --ignore-scripts && npx svelte-kit sync"
+}
