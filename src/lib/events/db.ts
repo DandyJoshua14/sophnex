@@ -195,13 +195,17 @@ export async function uploadFlyer(supabase: SupabaseClient, eventId: string, fil
 	const path = `events/${eventId}.${ext}`;
 	const { error } = await supabase.storage.from('event-flyers').upload(path, file, { upsert: true });
 	if (error) throw error;
-	return path;
+	const { data: urlData } = supabase.storage.from('event-flyers').getPublicUrl(path);
+	return urlData.publicUrl;
 }
 
-export async function getFlyerSignedUrl(supabase: SupabaseClient, flyerPath: string | null): Promise<string | null> {
+export async function getFlyerSignedUrl(supabase: SupabaseClient, flyerPath: string): Promise<string | null> {
 	if (!flyerPath) return null;
 	const { data, error } = await supabase.storage.from('event-flyers').createSignedUrl(flyerPath, 3600);
-	if (error) return null;
+	if (error) {
+		console.error('Signed URL error:', error);
+		return null;
+	}
 	return data.signedUrl;
 }
 

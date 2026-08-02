@@ -38,10 +38,10 @@ export const actions: Actions = {
 			return fail(400, { error: 'Title, date, and time are required' });
 		}
 
-		let flyer_path: string | null = null;
+		let flyer_url: string | null = null;
 		if (flyer && flyer.size > 0) {
 			try {
-				flyer_path = await uploadFlyer(supabase, eventId, flyer);
+				flyer_url = await uploadFlyer(supabase, eventId, flyer);
 			} catch (e) {
 				console.error('Flyer upload failed:', e);
 			}
@@ -61,7 +61,7 @@ export const actions: Actions = {
 			waitlist_enabled,
 			updated_at: new Date().toISOString()
 		};
-		if (flyer_path) updateData.flyer_url = flyer_path;
+		if (flyer_url) updateData.flyer_url = flyer_url;
 
 		const { error: updateError } = await supabase.from('events').update(updateData).eq('id', eventId);
 		if (updateError) return fail(400, { error: updateError.message });
