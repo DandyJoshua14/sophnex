@@ -1,15 +1,25 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-
+	import { page } from '$app/stores';
+	import { onMount } from 'svelte';
 	let { data, form } = $props();
 	let selectedTicket = $state('');
 	let submitting = $state(false);
 	let showSuccess = $state(false);
+	let paying = $state(false);
+	let pendingEmail = $state('');
+	let verifying = $state(false);
 
 	let event = $derived(data.event);
 	let themeColour = $derived(event.theme_colour);
 	let ticketTypes = $derived((event.ticket_types ?? []).filter((t: { active: boolean }) => t.active));
 	let isPaid = $derived(ticketTypes.some((t: { price: number }) => t.price > 0));
+
+	// For paid tickets: show success if returning from payment verify
+	let paidSuccess = $derived(data.paymentStatus === 'success' && data.successRegistration);
+
+	let selectedTicketObj = $derived(ticketTypes.find((t: { id: string }) => t.id === selectedTicket));
+	let showPayButton = $derived(selectedTicketObj && selectedTicketObj.price > 0);
 
 	function getRemaining(ticket: { capacity: number | null; sold_count: number }) {
 		if (!ticket.capacity) return null;
@@ -26,9 +36,50 @@
 		return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`;
 	}
 
+	function initPaystackPop(accessCode: string, email: string, amount: number, reference: string) {
+		const handler = (window as any).PaystackPop?.setup({
+			key: "pk_test_96a7912fcb12f511f66ae8548ad8f61a2e1a3515",
+			email,
+			amount: amount * 100,
+			currency: 'NGN',
+			ref: reference,
+			access_code: accessCode,
+			onSuccess: (transaction: any) => {
+				verifying = true;
+				window.location.href = `/api/events/paystack/verify?ref=${transaction.reference}`;
+			},
+			onClose: () => {
+				if (!verifying) {
+					paying = false;
+				}
+			}
+		});
+		handler.openIframe();
+	}
+
+	onMount(() => {
+		// Check for payment result in URL
+		const paymentResult = $page.url.searchParams.get('payment');
+		if (paymentResult === 'success') {
+			showSuccess = true;
+		}
+	});
+
 	$effect(() => {
+		if (form?.needsPayment && form?.accessCode) {
+			paying = true;
+			initPaystackPop(
+				form.accessCode,
+				pendingEmail || ((form as any).pendingEmail ?? ''),
+				form.amount ?? 0,
+				form.reference ?? ''
+			);
+		}
 		if (form?.success) {
 			setTimeout(() => { showSuccess = true; }, 100);
+		}
+		if (form?.error) {
+			paying = false;
 		}
 	});
 </script>
@@ -42,6 +93,7 @@
 	{#if event.flyer_url}
 		<meta property="og:image" content={event.flyer_url} />
 	{/if}
+	<script src="https://js.paystack.co/v1/inline.js"></script>
 </svelte:head>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -62,7 +114,38 @@
 	</div>
 
 	<div class="mx-auto max-w-2xl px-4 py-8">
-		{#if showSuccess && form?.success}
+		{#if paying && !verifying}
+			<!-- ═══ Waiting for payment ═══ -->
+			<div class="flex flex-col items-center justify-center py-20">
+				<div class="relative">
+					<div class="h-16 w-16 animate-spin rounded-full border-4 border-gray-200" style="border-top-color: {themeColour};"></div>
+					<div class="absolute inset-0 flex items-center justify-center">
+						<svg class="h-6 w-6" style="color: {themeColour};" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+							<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
+						</svg>
+					</div>
+				</div>
+				<p class="mt-6 text-lg font-semibold text-gray-900">Complete your payment</p>
+				<p class="mt-2 text-sm text-gray-500">A Paystack payment window has opened. Complete the payment to finish registration.</p>
+				<button type="button" onclick={() => { paying = false; }} class="mt-6 rounded-xl border border-gray-200 bg-white px-6 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-50 transition-colors">
+					Cancel
+				</button>
+			</div>
+		{:else if verifying}
+			<!-- ═══ Verifying payment ═══ -->
+			<div class="flex flex-col items-center justify-center py-20">
+				<div class="relative">
+					<div class="h-16 w-16 animate-spin rounded-full border-4 border-gray-200" style="border-top-color: #10b981;"></div>
+					<div class="absolute inset-0 flex items-center justify-center">
+						<svg class="h-6 w-6 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+							<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+						</svg>
+					</div>
+				</div>
+				<p class="mt-6 text-lg font-semibold text-gray-900">Verifying your payment</p>
+				<p class="mt-2 text-sm text-gray-500">Please wait while we confirm your payment...</p>
+			</div>
+		{:else if showSuccess && (form?.success || paidSuccess)}
 			<!-- ═══ Success state ═══ -->
 			<div class="success-card animate-success-in rounded-3xl border bg-white p-8 text-center" style="border-color: {themeColour}20; box-shadow: 0 20px 60px {themeColour}15;">
 				<!-- Confetti dots -->
@@ -84,16 +167,16 @@
 						</svg>
 					</div>
 
-					<h2 class="text-2xl font-bold text-gray-900 animate-fade-up">Registration {form.waitlisted ? 'Waitlisted' : 'Confirmed'}!</h2>
-					{#if form.waitlisted}
+					<h2 class="text-2xl font-bold text-gray-900 animate-fade-up">Registration {form?.waitlisted ? 'Waitlisted' : 'Confirmed'}!</h2>
+					{#if form?.waitlisted}
 						<p class="mt-2 text-sm text-gray-500 animate-fade-up-delay">You're on the waitlist. We'll notify you if a spot opens up.</p>
 					{:else}
-						<p class="mt-2 text-sm text-gray-500 animate-fade-up-delay">A confirmation email has been sent to <strong class="text-gray-700">{form.registration?.email}</strong></p>
+						<p class="mt-2 text-sm text-gray-500 animate-fade-up-delay">A confirmation email has been sent to <strong class="text-gray-700">{form?.registration?.email ?? paidSuccess?.email ?? ''}</strong></p>
 					{/if}
 
 					<div class="mt-7 rounded-2xl p-5 animate-slide-up" style="background: {themeColour}08; border: 1px solid {themeColour}15;">
 						<p class="text-xs font-medium uppercase tracking-wider text-gray-400 mb-2">Your Check-in Code</p>
-						<p class="text-3xl font-black font-mono tracking-[0.3em] animate-pulse-glow" style="color: {themeColour}; text-shadow: 0 0 20px {themeColour}30;">{form.registration?.check_in_code}</p>
+						<p class="text-3xl font-black font-mono tracking-[0.3em] animate-pulse-glow" style="color: {themeColour}; text-shadow: 0 0 20px {themeColour}30;">{form?.registration?.check_in_code ?? paidSuccess?.check_in_code ?? ''}</p>
 						<p class="mt-2 text-xs text-gray-400">Show this at the event entrance</p>
 					</div>
 
@@ -149,11 +232,20 @@
 				</div>
 			{/if}
 
+			{#if $page.url.searchParams.get('payment') === 'failed'}
+				<div class="mb-4 animate-shake rounded-2xl bg-amber-50 px-5 py-3 text-sm font-medium text-amber-700" style="border: 1px solid #fde68a;">
+					Payment was not completed. You can try again below.
+				</div>
+			{/if}
+
 			<form
 				method="POST"
 				action="?/register"
 				use:enhance={() => {
 					submitting = true;
+					// Capture email before submission for Paystack
+					const emailInput = document.getElementById('email') as HTMLInputElement;
+					if (emailInput) pendingEmail = emailInput.value;
 					return async ({ update }) => {
 						await update();
 						submitting = false;
@@ -162,7 +254,15 @@
 				class="form-card animate-slide-up rounded-3xl border bg-white p-7 space-y-6"
 				style="border-color: {themeColour}15; box-shadow: 0 8px 40px {themeColour}08;"
 			>
-				<h2 class="text-xl font-bold text-gray-900">Register</h2>
+				<div class="flex items-center justify-between">
+					<h2 class="text-xl font-bold text-gray-900">Register</h2>
+					{#if isPaid}
+						<span class="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-700">
+							<svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+							Paid Event
+						</span>
+					{/if}
+				</div>
 
 				<!-- Ticket selection -->
 				<div>
@@ -277,10 +377,17 @@
 							{#if submitting}
 								<span class="inline-flex items-center gap-2">
 									<svg class="h-4 w-4 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" /><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" /></svg>
-									Processing...
+									{showPayButton ? 'Preparing payment...' : 'Processing...'}
 								</span>
 							{:else}
-								Register{isPaid && selectedTicket ? ' & Pay' : ''}
+								{#if showPayButton}
+									<span class="inline-flex items-center gap-2">
+										<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" /></svg>
+										Register & Pay ₦{selectedTicketObj?.price.toLocaleString()}
+									</span>
+								{:else}
+									Register
+								{/if}
 							{/if}
 						</span>
 					</button>

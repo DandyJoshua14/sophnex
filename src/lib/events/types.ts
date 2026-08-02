@@ -56,6 +56,8 @@ export interface EventRegistration {
 	custom_field_data: Record<string, unknown> | null;
 	status: RegistrationStatus;
 	payment_reference: string | null;
+	payment_amount: number | null;
+	payment_channel: string | null;
 	check_in_code: string;
 	created_at: string | null;
 	updated_at: string | null;

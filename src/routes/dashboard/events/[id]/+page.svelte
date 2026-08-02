@@ -10,6 +10,12 @@
 	let copied = $state(false);
 	let activeTab = $state<'overview' | 'registrations' | 'checkin'>('overview');
 
+	// Modal state
+	let showModal = $state(false);
+	let selectedReg = $state<any>(null);
+	let modalLoading = $state(false);
+	let modalFeedback = $state<{ type: 'success' | 'error'; message: string } | null>(null);
+
 	let event = $derived(data.event);
 	let registrations = $derived(data.registrations ?? []);
 	let checkins = $derived(data.checkins ?? []);
@@ -45,7 +51,38 @@
 		if (s === 'cancelled') return 'bg-red-100 text-red-700';
 		return 'bg-slate-100 text-slate-600';
 	}
+
+	function isAlreadyCheckedIn(regId: string) {
+		return checkins.some((c: any) => c.registration_id === regId);
+	}
+
+	function openModal(reg: any) {
+		selectedReg = reg;
+		showModal = true;
+		modalFeedback = null;
+	}
+
+	function closeModal() {
+		showModal = false;
+		selectedReg = null;
+		modalFeedback = null;
+	}
+
+	$effect(() => {
+		if (form?.modalSuccess || form?.modalError) {
+			modalFeedback = form.modalSuccess
+				? { type: 'success', message: form.modalSuccess }
+				: { type: 'error', message: form.modalError };
+			modalLoading = false;
+		}
+	});
+
+	function handleKeydown(e: KeyboardEvent) {
+		if (e.key === 'Escape') closeModal();
+	}
 </script>
+
+<svelte:window on:keydown={handleKeydown} />
 
 <svelte:head>
 	<title>{event.title} – Events</title>
@@ -234,7 +271,13 @@
 					</thead>
 					<tbody>
 						{#each registrations as reg}
-							<tr class="border-b border-[var(--border)] last:border-0 hover:bg-[var(--surface)]/50">
+							<tr
+								class="border-b border-[var(--border)] last:border-0 hover:bg-[var(--surface)]/50 cursor-pointer transition-colors"
+								onclick={() => openModal(reg)}
+								role="button"
+								tabindex="0"
+								onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openModal(reg); } }}
+							>
 								<td class="px-4 py-3 font-medium text-[var(--text-primary)]">{reg.full_name}</td>
 								<td class="px-4 py-3 text-[var(--text-secondary)]">{reg.email}</td>
 								<td class="px-4 py-3 text-[var(--text-secondary)]">{reg.event_ticket_types?.name ?? '-'}</td>
@@ -305,3 +348,179 @@
 		</div>
 	{/if}
 </div>
+
+<!-- ═══ Registration Modal ═══ -->
+{#if showModal && selectedReg}
+	<!-- svelte-ignore a11y_no_static_element_interactions -->
+	<div class="modal-backdrop" onclick={closeModal} onkeydown={handleKeydown}>
+		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+		<div class="modal-panel" onclick={(e) => e.stopPropagation()} onkeydown={handleKeydown} role="dialog" aria-modal="true" aria-label="Registration details">
+			<!-- Header -->
+			<div class="flex items-start justify-between border-b border-[var(--border)] px-6 py-5">
+				<div class="flex items-center gap-3">
+					<div class="flex h-11 w-11 items-center justify-center rounded-full font-bold text-white" style="background: {event.theme_colour};">
+						{selectedReg.full_name?.charAt(0)?.toUpperCase() ?? '?'}
+					</div>
+					<div>
+						<h3 class="text-lg font-bold text-[var(--text-primary)]">{selectedReg.full_name}</h3>
+						<p class="text-sm text-[var(--text-muted)]">{selectedReg.email}</p>
+					</div>
+				</div>
+				<button type="button" onclick={closeModal} class="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--surface)] hover:text-[var(--text-primary)] transition-colors">
+					<svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
+				</button>
+			</div>
+
+			<!-- Body -->
+			<div class="px-6 py-5 space-y-5">
+				{#if modalFeedback}
+					<div class="rounded-xl px-4 py-3 text-sm font-medium {modalFeedback.type === 'success' ? 'bg-emerald-50 text-emerald-600' : 'bg-red-50 text-red-600'}">
+						{modalFeedback.message}
+					</div>
+				{/if}
+
+				<!-- Details grid -->
+				<div class="grid grid-cols-2 gap-4">
+					<div class="rounded-xl bg-[var(--surface)] p-3.5">
+						<p class="text-xs font-medium text-[var(--text-muted)]">Ticket</p>
+						<p class="mt-0.5 text-sm font-semibold text-[var(--text-primary)]">{selectedReg.event_ticket_types?.name ?? '-'}</p>
+					</div>
+					<div class="rounded-xl bg-[var(--surface)] p-3.5">
+						<p class="text-xs font-medium text-[var(--text-muted)]">Status</p>
+						<p class="mt-0.5"><span class="rounded-full px-2 py-0.5 text-xs font-medium {statusColor(selectedReg.status)}">{selectedReg.status}</span></p>
+					</div>
+					<div class="rounded-xl bg-[var(--surface)] p-3.5">
+						<p class="text-xs font-medium text-[var(--text-muted)]">Phone</p>
+						<p class="mt-0.5 text-sm font-semibold text-[var(--text-primary)]">{selectedReg.phone || '—'}</p>
+					</div>
+					<div class="rounded-xl bg-[var(--surface)] p-3.5">
+						<p class="text-xs font-medium text-[var(--text-muted)]">Check-in Code</p>
+						<p class="mt-0.5 font-mono text-sm font-bold tracking-wider" style="color: {event.theme_colour};">{selectedReg.check_in_code}</p>
+					</div>
+					<div class="col-span-2 rounded-xl bg-[var(--surface)] p-3.5">
+						<p class="text-xs font-medium text-[var(--text-muted)]">Registered</p>
+						<p class="mt-0.5 text-sm text-[var(--text-primary)]">{selectedReg.created_at ? new Date(selectedReg.created_at).toLocaleString() : '—'}</p>
+					</div>
+				</div>
+
+				{#if selectedReg.custom_fields_data && Object.keys(selectedReg.custom_fields_data).length > 0}
+					<div>
+						<p class="mb-2 text-xs font-medium text-[var(--text-muted)]">Custom Fields</p>
+						<div class="space-y-1.5">
+							{#each Object.entries(selectedReg.custom_fields_data) as [key, val]}
+								<div class="flex items-center justify-between rounded-lg bg-[var(--surface)] px-3 py-2">
+									<span class="text-xs text-[var(--text-muted)]">{key}</span>
+									<span class="text-sm font-medium text-[var(--text-primary)]">{val}</span>
+								</div>
+							{/each}
+						</div>
+					</div>
+				{/if}
+			</div>
+
+			<!-- Actions -->
+			<div class="border-t border-[var(--border)] px-6 py-4">
+				<p class="mb-3 text-xs font-medium text-[var(--text-muted)] uppercase tracking-wider">Actions</p>
+				<div class="flex flex-wrap gap-2">
+					{#if selectedReg.status !== 'cancelled' && !isAlreadyCheckedIn(selectedReg.id)}
+						<form method="POST" action="?/checkinById" use:enhance={() => {
+							modalLoading = true;
+							return async ({ update }) => {
+								await update();
+								modalLoading = false;
+								await invalidateAll();
+							};
+						}}>
+							<input type="hidden" name="reg_id" value={selectedReg.id} />
+							<button type="submit" disabled={modalLoading} class="inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white transition-all hover:shadow-lg disabled:opacity-50" style="background: {event.theme_colour};">
+								{#if modalLoading}
+									<svg class="h-4 w-4 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" /><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" /></svg>
+									Checking in...
+								{:else}
+									<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" /></svg>
+									Check In
+								{/if}
+							</button>
+						</form>
+					{:else if isAlreadyCheckedIn(selectedReg.id)}
+						<span class="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 px-4 py-2.5 text-sm font-medium text-emerald-600">
+							<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" /></svg>
+							Already checked in
+						</span>
+					{/if}
+
+					{#if selectedReg.status !== 'cancelled'}
+						<form method="POST" action="?/sendConfirmation" use:enhance={() => {
+							modalLoading = true;
+							return async ({ update }) => {
+								await update();
+								modalLoading = false;
+							};
+						}}>
+							<input type="hidden" name="reg_id" value={selectedReg.id} />
+							<button type="submit" disabled={modalLoading} class="inline-flex items-center gap-2 rounded-xl border border-[var(--border)] bg-white px-4 py-2.5 text-sm font-medium text-[var(--text-secondary)] hover:bg-[var(--surface)] disabled:opacity-50">
+								<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg>
+								Resend Confirmation
+							</button>
+						</form>
+					{/if}
+
+					{#if selectedReg.status !== 'cancelled'}
+						<form method="POST" action="?/cancelRegistration" use:enhance={() => {
+							modalLoading = true;
+							return async ({ update }) => {
+								await update();
+								modalLoading = false;
+								await invalidateAll();
+							};
+						}} onsubmit={(e) => { if (!confirm('Cancel this registration?')) e.preventDefault(); }}>
+							<input type="hidden" name="reg_id" value={selectedReg.id} />
+							<button type="submit" disabled={modalLoading} class="inline-flex items-center gap-2 rounded-xl border border-red-200 bg-white px-4 py-2.5 text-sm font-medium text-red-600 hover:bg-red-50 disabled:opacity-50">
+								<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
+								Cancel Registration
+							</button>
+						</form>
+					{/if}
+				</div>
+			</div>
+		</div>
+	</div>
+{/if}
+
+<style>
+	.modal-backdrop {
+		position: fixed;
+		inset: 0;
+		z-index: 100;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		background: rgba(0, 0, 0, 0.4);
+		backdrop-filter: blur(4px);
+		animation: fadeIn 0.15s ease-out;
+		padding: 1rem;
+	}
+	.modal-panel {
+		width: 100%;
+		max-width: 32rem;
+		max-height: 90vh;
+		overflow-y: auto;
+		border-radius: 1.5rem;
+		background: white;
+		box-shadow: 0 25px 60px rgba(0, 0, 0, 0.2);
+		animation: slideUpModal 0.2s ease-out;
+	}
+	@keyframes fadeIn {
+		from { opacity: 0; }
+		to { opacity: 1; }
+	}
+	@keyframes slideUpModal {
+		from { opacity: 0; transform: translateY(20px) scale(0.97); }
+		to { opacity: 1; transform: translateY(0) scale(1); }
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.modal-backdrop, .modal-panel {
+			animation: none;
+		}
+	}
+</style>

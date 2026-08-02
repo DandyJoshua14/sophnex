@@ -66,8 +66,16 @@ export const actions: Actions = {
 		const { error: updateError } = await supabase.from('events').update(updateData).eq('id', eventId);
 		if (updateError) return fail(400, { error: updateError.message });
 
-		// Re-sync ticket types: delete existing and re-insert
-		await supabase.from('event_ticket_types').delete().eq('event_id', eventId);
+		// ── Sync ticket types: update existing, insert new, delete removed ──
+		const { data: existingTickets } = await supabase
+			.from('event_ticket_types')
+			.select('id')
+			.eq('event_id', eventId);
+
+		const existingIds = new Set((existingTickets ?? []).map((t: { id: string }) => t.id));
+		const submittedIds = new Set<string>();
+
+		const ticketIds = formData.getAll('ticket_id');
 		const ticketNames = formData.getAll('ticket_name');
 		const ticketPrices = formData.getAll('ticket_price');
 		const ticketCapacities = formData.getAll('ticket_capacity');
@@ -75,30 +83,79 @@ export const actions: Actions = {
 		for (let i = 0; i < ticketNames.length; i++) {
 			const name = ticketNames[i] as string;
 			if (!name) continue;
-			await supabase.from('event_ticket_types').insert({
-				event_id: eventId,
+
+			const id = ticketIds[i] as string | undefined;
+			const ticketData = {
 				name,
 				price: parseFloat(ticketPrices[i] as string) || 0,
 				capacity: ticketCapacities[i] ? parseInt(ticketCapacities[i] as string) : null,
 				sort_order: i
-			});
+			};
+
+			if (id && existingIds.has(id)) {
+				// Update existing ticket
+				submittedIds.add(id);
+				await supabase.from('event_ticket_types').update(ticketData).eq('id', id);
+			} else {
+				// Insert new ticket
+				const { data: inserted } = await supabase
+					.from('event_ticket_types')
+					.insert({ event_id: eventId, ...ticketData })
+					.select('id')
+					.single();
+				if (inserted) submittedIds.add(inserted.id);
+			}
 		}
 
-		// Re-sync custom fields
-		await supabase.from('event_custom_fields').delete().eq('event_id', eventId);
+		// Delete tickets that were removed
+		for (const oldId of existingIds) {
+			if (!submittedIds.has(oldId)) {
+				await supabase.from('event_ticket_types').delete().eq('id', oldId);
+			}
+		}
+
+		// ── Sync custom fields: update existing, insert new, delete removed ──
+		const { data: existingFields } = await supabase
+			.from('event_custom_fields')
+			.select('id')
+			.eq('event_id', eventId);
+
+		const existingFieldIds = new Set((existingFields ?? []).map((f: { id: string }) => f.id));
+		const submittedFieldIds = new Set<string>();
+
+		const fieldIds = formData.getAll('field_id');
 		const fieldLabels = formData.getAll('field_label');
 		const fieldTypes = formData.getAll('field_type');
 
 		for (let i = 0; i < fieldLabels.length; i++) {
 			const label = fieldLabels[i] as string;
 			if (!label) continue;
-			await supabase.from('event_custom_fields').insert({
-				event_id: eventId,
+
+			const id = fieldIds[i] as string | undefined;
+			const fieldData = {
 				label,
-				field_type: fieldTypes[i] as string || 'text',
+				field_type: (fieldTypes[i] as string) || 'text',
 				required: formData.getAll('field_required').includes(`field_required_${i}`),
 				sort_order: i
-			});
+			};
+
+			if (id && existingFieldIds.has(id)) {
+				submittedFieldIds.add(id);
+				await supabase.from('event_custom_fields').update(fieldData).eq('id', id);
+			} else {
+				const { data: inserted } = await supabase
+					.from('event_custom_fields')
+					.insert({ event_id: eventId, ...fieldData })
+					.select('id')
+					.single();
+				if (inserted) submittedFieldIds.add(inserted.id);
+			}
+		}
+
+		for (const oldId of existingFieldIds) {
+			if (!submittedFieldIds.has(oldId)) {
+				await supabase.from('event_custom_fields').delete().eq('id', oldId);
+			}
 		}
 
 		throw redirect(303, `/dashboard/events/${eventId}`);

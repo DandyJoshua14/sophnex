@@ -3,16 +3,37 @@ import type { PageServerLoad, Actions } from './$types';
 import { createAdminClient } from '$lib/supabase/server';
 import { getEventWithDetails, createRegistration, getRegistrationCountForTicketType, generateCheckInCode, getRegistrationByEmailAndEvent, resolveFlyerUrl } from '$lib/events/db';
 import { sendRegistrationConfirmation } from '$lib/events/email';
+import { initializeTransaction, generateReference, nairaToKobo } from '$lib/events/paystack';
 import { error } from '@sveltejs/kit';
 
-export const load: PageServerLoad = async ({ params }) => {
+export const load: PageServerLoad = async ({ params, url }) => {
 	const supabase = createAdminClient();
 	try {
 		const event = await getEventWithDetails(supabase, params.id);
 		if (event.status === 'draft') throw error(404, 'Event not found');
 		if (event.status === 'cancelled') throw error(404, 'Event has been cancelled');
 		const flyerUrl = await resolveFlyerUrl(supabase, event);
-		return { event: { ...event, flyer_url: flyerUrl } };
+
+		// If returning from successful payment, fetch the registration
+		const paymentStatus = url.searchParams.get('payment');
+		let successRegistration = null;
+		if (paymentStatus === 'success') {
+			const { data: reg } = await supabase
+				.from('event_registrations')
+				.select('full_name, email, check_in_code')
+				.eq('event_id', params.id)
+				.eq('status', 'confirmed')
+				.order('created_at', { ascending: false })
+				.limit(1)
+				.maybeSingle();
+			successRegistration = reg;
+		}
+
+		return {
+			event: { ...event, flyer_url: flyerUrl },
+			successRegistration,
+			paymentStatus
+		};
 	} catch (e: any) {
 		if (e?.status === 404) throw e;
 		throw error(404, 'Event not found');
@@ -20,7 +41,7 @@ export const load: PageServerLoad = async ({ params }) => {
 };
 
 export const actions: Actions = {
-	register: async ({ request, params }) => {
+	register: async ({ request, params, url }) => {
 		const formData = await request.formData();
 		const supabase = createAdminClient();
 		const eventId = params.id;
@@ -34,7 +55,7 @@ export const actions: Actions = {
 			return fail(400, { error: 'Name, email, and ticket selection are required' });
 		}
 
-		// Check for duplicate
+		// Check for duplicate (only confirmed/pending, not cancelled)
 		const existing = await getRegistrationByEmailAndEvent(supabase, eventId, email);
 		if (existing) {
 			return fail(400, { error: 'You have already registered for this event with this email' });
@@ -47,7 +68,6 @@ export const actions: Actions = {
 		if (ticketType.capacity) {
 			const sold = await getRegistrationCountForTicketType(supabase, ticket_type_id);
 			if (sold >= ticketType.capacity) {
-				// Check if waitlist is enabled
 				const { data: event } = await supabase.from('events').select('waitlist_enabled').eq('id', eventId).single();
 				if (event?.waitlist_enabled) {
 					const customData: Record<string, unknown> = {};
@@ -77,7 +97,64 @@ export const actions: Actions = {
 		}
 
 		const check_in_code = generateCheckInCode();
+		const isPaid = ticketType.price > 0;
 
+		if (isPaid) {
+			// ── Paid ticket: store pending data, then init Paystack ──
+			// Registration is NOT created yet — only created after payment succeeds
+			const paymentRef = generateReference('EVT');
+
+			// Store form data in pending table (no real registration yet)
+			const { error: pendingError } = await supabase.from('event_pending_registrations').insert({
+				event_id: eventId,
+				ticket_type_id,
+				full_name,
+				email,
+				phone: phone ?? undefined,
+				custom_field_data: Object.keys(customData).length > 0 ? customData : null,
+				payment_reference: paymentRef,
+				check_in_code
+			});
+
+			if (pendingError) {
+				console.error('Failed to store pending registration:', pendingError);
+				return fail(500, { error: 'Failed to initialize registration. Please try again.' });
+			}
+
+			// Initialize Paystack transaction
+			try {
+				const callbackUrl = `${url.origin}/api/events/paystack/verify?ref=${paymentRef}`;
+				const paystackResult = await initializeTransaction({
+					email,
+					amount: nairaToKobo(ticketType.price),
+					reference: paymentRef,
+					callback_url: callbackUrl,
+					metadata: {
+						payment_reference: paymentRef,
+						event_id: eventId,
+						event_title: (await supabase.from('events').select('title').eq('id', eventId).single()).data?.title,
+						ticket_name: ticketType.name,
+						customer_name: full_name,
+						customer_email: email
+					}
+				});
+
+				return {
+					needsPayment: true,
+					accessCode: paystackResult.data.access_code,
+					reference: paymentRef,
+					amount: ticketType.price,
+					ticketName: ticketType.name,
+					pendingCheckInCode: check_in_code
+				};
+			} catch (e: any) {
+				// Payment init failed — remove pending data so slot reopens
+				await supabase.from('event_pending_registrations').delete().eq('payment_reference', paymentRef);
+				return fail(500, { error: e.message ?? 'Payment initialization failed. Please try again.' });
+			}
+		}
+
+		// ── Free ticket: confirm immediately ──
 		const registration = await createRegistration(supabase, {
 			event_id: eventId,
 			ticket_type_id,

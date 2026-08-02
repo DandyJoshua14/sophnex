@@ -8,15 +8,17 @@
 	let event = $derived(data.event);
 
 	let tickets = $state(
-		data.event.ticket_types?.map((t: { name: string; price: number; capacity: number | null }) => ({
+		data.event.ticket_types?.map((t: { id: string; name: string; price: number; capacity: number | null }) => ({
+			id: t.id,
 			name: t.name,
 			price: String(t.price),
 			capacity: t.capacity ? String(t.capacity) : ''
-		})) ?? [{ name: 'General', price: '0', capacity: '' }]
+		})) ?? [{ id: '', name: 'General', price: '0', capacity: '' }]
 	);
 
 	let customFields = $state(
-		data.event.custom_fields?.map((f: { label: string; field_type: string; required: boolean }) => ({
+		data.event.custom_fields?.map((f: { id: string; label: string; field_type: string; required: boolean }) => ({
+			id: f.id,
 			label: f.label,
 			field_type: f.field_type,
 			required: f.required
@@ -25,9 +27,9 @@
 
 	let theme_colour = $state(event.theme_colour);
 
-	function addTicket() { tickets = [...tickets, { name: '', price: '0', capacity: '' }]; }
+	function addTicket() { tickets = [...tickets, { id: '', name: '', price: '0', capacity: '' }]; }
 	function removeTicket(i: number) { tickets = tickets.filter((_, idx) => idx !== i); }
-	function addField() { customFields = [...customFields, { label: '', field_type: 'text', required: false }]; }
+	function addField() { customFields = [...customFields, { id: '', label: '', field_type: 'text', required: false }]; }
 	function removeField(i: number) { customFields = customFields.filter((_, idx) => idx !== i); }
 
 	function handleFlyerChange(e: Event) {
@@ -166,14 +168,17 @@
 					Add Ticket
 				</button>
 			</div>
-			{#each tickets as ticket, i}
-				<div class="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 space-y-3">
-					<div class="flex items-center justify-between">
-						<span class="text-xs font-medium text-[var(--text-muted)]">Ticket {i + 1}</span>
-						{#if tickets.length > 1}
-							<button type="button" onclick={() => removeTicket(i)} class="text-xs text-red-500 hover:text-red-700">Remove</button>
-						{/if}
-					</div>
+		{#each tickets as ticket, i}
+			<div class="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 space-y-3">
+				<div class="flex items-center justify-between">
+					<span class="text-xs font-medium text-[var(--text-muted)]">Ticket {i + 1}</span>
+					{#if tickets.length > 1}
+						<button type="button" onclick={() => removeTicket(i)} class="text-xs text-red-500 hover:text-red-700">Remove</button>
+					{/if}
+				</div>
+				{#if ticket.id}
+					<input type="hidden" name="ticket_id" value={ticket.id} />
+				{/if}
 					<div class="grid gap-3 sm:grid-cols-3">
 						<div>
 							<label class="mb-1 block text-xs font-medium text-[var(--text-secondary)]">Name</label>
@@ -232,6 +237,9 @@
 					<input type="hidden" name="field_label" value={field.label} />
 					<input type="hidden" name="field_type" value={field.field_type} />
 					<input type="hidden" name="field_required_{i}" value={field.required ? 'on' : ''} />
+					{#if field.id}
+						<input type="hidden" name="field_id" value={field.id} />
+					{/if}
 				</div>
 			{/each}
 		</div>
