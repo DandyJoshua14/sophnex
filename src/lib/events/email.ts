@@ -1,7 +1,8 @@
 import { Resend } from 'resend';
-
+import * as dotenv from 'dotenv';
+dotenv.config();
 const resendApiKey = typeof process !== 'undefined' ? process.env.RESEND_API_KEY : '';
-const FROM_EMAIL = 'events@sophnexsolutions.com';
+const FROM_EMAIL = 'events@mail.sophnexsolutions.com';
 const APP_NAME = 'Sophnex One';
 
 let resendClient: Resend | null = null;
