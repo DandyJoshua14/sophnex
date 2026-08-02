@@ -5,6 +5,8 @@
 
 	let { data, form } = $props();
 	let checkinCode = $state('');
+	let checkinLoading = $state(false);
+	let reminderLoading = $state(false);
 	let copied = $state(false);
 	let activeTab = $state<'overview' | 'registrations' | 'checkin'>('overview');
 
@@ -193,8 +195,21 @@
 					<button type="submit" class="rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700">Cancel Event</button>
 				</form>
 			{/if}
-			<form method="POST" action="?/sendReminders" use:enhance>
-				<button type="submit" class="rounded-xl border border-[var(--border)] bg-white px-4 py-2 text-sm font-medium text-[var(--text-secondary)] hover:bg-[var(--surface)]">Send Reminders</button>
+			<form method="POST" action="?/sendReminders" use:enhance={() => {
+				reminderLoading = true;
+				return async ({ update }) => {
+					await update();
+					reminderLoading = false;
+				};
+			}}>
+				<button type="submit" disabled={reminderLoading} class="inline-flex items-center gap-2 rounded-xl border border-[var(--border)] bg-white px-4 py-2 text-sm font-medium text-[var(--text-secondary)] hover:bg-[var(--surface)] disabled:opacity-50 disabled:cursor-not-allowed">
+					{#if reminderLoading}
+						<svg class="h-4 w-4 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" /><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" /></svg>
+						Sending...
+					{:else}
+						Send Reminders
+					{/if}
+				</button>
 			</form>
 			<form method="POST" action="?/delete" use:enhance onsubmit={(e) => { if (!confirm('Delete this event? This cannot be undone.')) e.preventDefault(); }}>
 				<button type="submit" class="rounded-xl border border-red-200 bg-white px-4 py-2 text-sm font-medium text-red-600 hover:bg-red-50">Delete</button>
@@ -242,16 +257,30 @@
 		<div class="grid gap-6 lg:grid-cols-2">
 			<div class="rounded-2xl border border-[var(--border)] bg-white p-6">
 				<h3 class="mb-4 text-sm font-semibold text-[var(--text-primary)]">Manual Check-in</h3>
-				<form method="POST" action="?/checkin" use:enhance class="flex gap-2">
+				<form method="POST" action="?/checkin" use:enhance={() => {
+					checkinLoading = true;
+					return async ({ update }) => {
+						await update();
+						checkinLoading = false;
+						checkinCode = '';
+					};
+				}} class="flex gap-2">
 					<input
 						type="text"
 						name="code"
 						bind:value={checkinCode}
 						placeholder="Enter 8-digit code"
-						class="flex-1 rounded-xl border border-[var(--border)] bg-white px-4 py-2.5 font-mono text-sm uppercase tracking-wider text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[var(--brand)] focus:outline-none focus:ring-1 focus:ring-[var(--brand)]"
+						disabled={checkinLoading}
+						class="flex-1 rounded-xl border border-[var(--border)] bg-white px-4 py-2.5 font-mono text-sm uppercase tracking-wider text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[var(--brand)] focus:outline-none focus:ring-1 focus:ring-[var(--brand)] disabled:opacity-50"
 						maxlength="8"
 					/>
-					<button type="submit" class="rounded-xl px-5 py-2.5 text-sm font-semibold text-white" style="background: {event.theme_colour};">Check In</button>
+					<button type="submit" disabled={checkinLoading || checkinCode.length < 1} class="rounded-xl px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50 disabled:cursor-not-allowed" style="background: {event.theme_colour};">
+						{#if checkinLoading}
+							<svg class="h-4 w-4 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" /><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" /></svg>
+						{:else}
+							Check In
+						{/if}
+					</button>
 				</form>
 			</div>
 
