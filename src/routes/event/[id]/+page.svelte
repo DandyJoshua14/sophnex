@@ -23,6 +23,11 @@
 			: null
 	);
 
+	// Auto-show success screen when returning from payment
+	if (paidSuccess) {
+		showSuccess = true;
+	}
+
 	let selectedTicketObj = $derived(ticketTypes.find((t: { id: string }) => t.id === selectedTicket));
 	let showPayButton = $derived(selectedTicketObj && selectedTicketObj.price > 0);
 	let appliedPricing = $derived((form as any)?.pricing ?? null);
@@ -41,6 +46,70 @@
 		const [h, m] = t.split(':').map(Number);
 		return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`;
 	}
+
+	let discountInput = $state('');
+	let validatingDiscount = $state(false);
+	let discountResult = $state<{
+		ok: boolean;
+		error?: string;
+		discountCode?: string;
+		discountType?: string;
+		discountValue?: number;
+		discountAmount?: number;
+		finalAmount?: number;
+		originalAmount?: number;
+	} | null>(null);
+
+	let inlinePricing = $derived.by(() => {
+		const ticket = selectedTicketObj;
+		if (!ticket) return null;
+		const base = Number(ticket.price) || 0;
+		if (discountResult?.ok && discountResult.discountAmount! > 0) {
+			return {
+				originalAmount: base,
+				discountCode: discountResult.discountCode,
+				discountType: discountResult.discountType,
+				discountValue: discountResult.discountValue,
+				discountAmount: discountResult.discountAmount,
+				finalAmount: discountResult.finalAmount
+			};
+		}
+		return { originalAmount: base, finalAmount: base, discountAmount: 0, discountCode: null, discountType: null, discountValue: null };
+	});
+
+	async function validateDiscount() {
+		if (!discountInput.trim() || !selectedTicket || !pendingEmail) {
+			validatingDiscount = false;
+			return;
+		}
+		validatingDiscount = true;
+		discountResult = null;
+		try {
+			const res = await fetch('/api/events/discount/validate', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					eventId: event.id,
+					ticketTypeId: selectedTicket,
+					email: pendingEmail,
+					discountCode: discountInput.trim()
+				})
+			});
+			const data = await res.json();
+			discountResult = data;
+		} catch {
+			discountResult = { ok: false, error: 'Failed to validate discount code' };
+		} finally {
+			validatingDiscount = false;
+		}
+	}
+
+	$effect(() => {
+		// Clear discount when ticket or email changes
+		if (selectedTicket || pendingEmail) {
+			discountResult = null;
+		}
+	});
 
 	$effect(() => {
 		if (form?.needsPayment && form?.authorizationUrl) {
@@ -110,48 +179,83 @@
 			</div>
 		{:else if showSuccess && (form?.success || paidSuccess)}
 			<!-- Success state -->
-			<div class="success-card glass-card animate-success-in rounded-3xl p-8 text-center" style="border-color: {themeColour}20;">
+			<div class="success-card glass-card animate-success-in rounded-3xl p-8 text-center relative overflow-hidden" style="border-color: {themeColour}20;">
 				<!-- Confetti dots -->
 				<div class="pointer-events-none absolute inset-0 overflow-hidden rounded-3xl">
-					{#each Array(12) as _, i}
+					{#each Array(20) as _, i}
 						<div class="confetti-dot" style="
-							left: {10 + Math.random() * 80}%;
-							top: {10 + Math.random() * 80}%;
-							animation-delay: {i * 0.08}s;
-							background: {['#ff6b6b', '#feca57', '#48dbfb', '#ff9ff3', '#54a0ff', '#5f27cd', '#01a3a4', '#f368e0'][i % 8]};
+							left: {5 + Math.random() * 90}%;
+							top: {5 + Math.random() * 90}%;
+							animation-delay: {i * 0.06}s;
+							animation-duration: {1 + Math.random() * 0.8}s;
+							width: {4 + Math.random() * 4}px;
+							height: {4 + Math.random() * 4}px;
+							background: {['#ff6b6b', '#feca57', '#48dbfb', '#ff9ff3', '#54a0ff', '#5f27cd', '#01a3a4', '#f368e0', '#ff9f43', '#00d2d3'][i % 10]};
 						"></div>
 					{/each}
 				</div>
 
+				<!-- Glowing ring behind checkmark -->
 				<div class="relative">
-					<div class="mx-auto mb-5 flex h-20 w-20 items-center justify-center rounded-full animate-check-bounce" style="background: {themeColour}15;">
+					<div class="glow-ring mx-auto mb-5" style="--theme: {themeColour};"></div>
+					<div class="mx-auto mb-5 flex h-20 w-20 items-center justify-center rounded-full animate-check-bounce relative z-10" style="background: {themeColour}20; box-shadow: 0 0 40px {themeColour}30;">
 						<svg class="h-10 w-10 animate-check-draw" style="color: {themeColour};" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
 							<path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" class="check-path" />
 						</svg>
 					</div>
 
-					<h2 class="text-2xl font-bold text-white animate-fade-up">Registration {form?.waitlisted ? 'Waitlisted' : 'Confirmed'}!</h2>
-					{#if form?.waitlisted}
-						<p class="mt-2 text-sm text-white/50 animate-fade-up-delay">You're on the waitlist. We'll notify you if a spot opens up.</p>
-					{:else}
-						<p class="mt-2 text-sm text-white/50 animate-fade-up-delay">A confirmation email has been sent to <strong class="text-white/80">{form?.registration?.email ?? paidSuccess?.email ?? ''}</strong></p>
-					{/if}
+					<h2 class="text-2xl font-bold text-white animate-fade-up">Registration Confirmed!</h2>
+					<p class="mt-2 text-sm text-white/50 animate-fade-up-delay">A confirmation email has been sent to <strong class="text-white/80">{form?.registration?.email ?? paidSuccess?.email ?? ''}</strong></p>
 
-					<div class="mt-7 glass-pill rounded-2xl p-5 animate-slide-up" style="border: 1px solid {themeColour}15;">
+					<!-- Check-in Code -->
+					<div class="mt-7 glass-pill rounded-2xl p-5 animate-slide-up" style="border: 1px solid {themeColour}20;">
 						<p class="text-xs font-medium uppercase tracking-wider text-white/40 mb-2">Your Check-in Code</p>
 						<p class="text-3xl font-black font-mono tracking-[0.3em] animate-pulse-glow" style="color: {themeColour}; text-shadow: 0 0 20px {themeColour}30;">{form?.registration?.check_in_code ?? paidSuccess?.check_in_code ?? ''}</p>
 						<p class="mt-2 text-xs text-white/40">Show this at the event entrance</p>
 					</div>
 
-					<div class="mt-6 glass-pill rounded-2xl p-5 text-left animate-slide-up-delay">
-						<h3 class="text-sm font-bold text-white">{event.title}</h3>
-						<p class="mt-1.5 text-xs text-white/50">
-							{new Date(event.event_date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}
-							at {formatTime(event.event_time)}
-						</p>
-						{#if event.venue_name}
-							<p class="mt-1 text-xs text-white/50">{event.venue_name}{event.venue_address ? `, ${event.venue_address}` : ''}</p>
-						{/if}
+					<!-- Event Details Card -->
+					<div class="mt-5 glass-pill rounded-2xl p-5 text-left animate-slide-up-delay">
+						<div class="flex items-start gap-3">
+							<div class="shrink-0 mt-0.5 flex h-9 w-9 items-center justify-center rounded-xl" style="background: {themeColour}15;">
+								<svg class="h-4.5 w-4.5" style="color: {themeColour};" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+							</div>
+							<div>
+								<h3 class="text-sm font-bold text-white">{event.title}</h3>
+								<p class="mt-1 text-xs text-white/50">
+									{new Date(event.event_date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}
+									at {formatTime(event.event_time)}
+								</p>
+								{#if event.venue_name}
+									<p class="mt-1 text-xs text-white/40">{event.venue_name}{event.venue_address ? `, ${event.venue_address}` : ''}</p>
+								{/if}
+							</div>
+						</div>
+					</div>
+
+					<!-- What's Next -->
+					<div class="mt-6 space-y-3 animate-slide-up-delay">
+						<p class="text-xs font-semibold uppercase tracking-wider text-white/30">What's Next</p>
+						<div class="grid grid-cols-1 gap-3">
+							<div class="glass-pill flex items-center gap-3 rounded-xl p-3 text-left">
+								<div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg" style="background: {themeColour}12;">
+									<svg class="h-4 w-4" style="color: {themeColour};" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg>
+								</div>
+								<div>
+									<p class="text-xs font-semibold text-white/80">Check your email</p>
+									<p class="text-[11px] text-white/40">Confirmation and ticket details sent</p>
+								</div>
+							</div>
+							<div class="glass-pill flex items-center gap-3 rounded-xl p-3 text-left">
+								<div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg" style="background: {themeColour}12;">
+									<svg class="h-4 w-4" style="color: {themeColour};" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z" /></svg>
+								</div>
+								<div>
+									<p class="text-xs font-semibold text-white/80">Save your check-in code</p>
+									<p class="text-[11px] text-white/40">You'll need it at the event entrance</p>
+								</div>
+							</div>
+						</div>
 					</div>
 				</div>
 			</div>
@@ -291,7 +395,7 @@
 
 					<div class="form-field animate-stagger-5">
 						<label for="email" class="mb-1.5 block text-sm font-semibold text-white/70">Email *</label>
-						<input id="email" name="email" type="email" required class="glass-input input-field w-full rounded-xl px-4 py-3 text-sm text-white placeholder-white/30 transition-all duration-300 focus:border-transparent focus:outline-none focus:ring-2" style="--focus-ring: {themeColour}40;" placeholder="you@example.com" />
+						<input id="email" name="email" type="email" required bind:value={pendingEmail} class="glass-input input-field w-full rounded-xl px-4 py-3 text-sm text-white placeholder-white/30 transition-all duration-300 focus:border-transparent focus:outline-none focus:ring-2" style="--focus-ring: {themeColour}40;" placeholder="you@example.com" />
 					</div>
 
 					<div class="form-field animate-stagger-6">
@@ -301,7 +405,33 @@
 
 					<div class="form-field animate-stagger-7">
 						<label for="discount_code" class="mb-1.5 block text-sm font-semibold text-white/70">Discount Code</label>
-						<input id="discount_code" name="discount_code" type="text" class="glass-input input-field w-full rounded-xl px-4 py-3 text-sm uppercase text-white placeholder-white/30 transition-all duration-300 focus:border-transparent focus:outline-none focus:ring-2" style="--focus-ring: {themeColour}40;" placeholder="Optional" />
+						<div class="flex gap-2">
+							<input id="discount_code" name="discount_code" type="text" bind:value={discountInput} class="glass-input input-field flex-1 rounded-xl px-4 py-3 text-sm uppercase text-white placeholder-white/30 transition-all duration-300 focus:border-transparent focus:outline-none focus:ring-2" style="--focus-ring: {themeColour}40;" placeholder="Optional" />
+							{#if discountInput.trim() && !discountResult?.ok}
+								<button type="button" onclick={validateDiscount} disabled={validatingDiscount || !selectedTicket || !pendingEmail} class="shrink-0 rounded-xl px-4 py-3 text-sm font-semibold text-white transition-all duration-300 disabled:opacity-40 disabled:cursor-not-allowed hover:shadow-lg active:scale-[0.97]" style="background: linear-gradient(135deg, {themeColour}cc 0%, {themeColour} 100%);">
+									{#if validatingDiscount}
+										<svg class="h-4 w-4 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" /><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" /></svg>
+									{:else}
+										Apply
+									{/if}
+								</button>
+							{:else if discountResult?.ok}
+								<button type="button" onclick={() => { discountResult = null; discountInput = ''; }} class="shrink-0 rounded-xl px-4 py-3 text-sm font-semibold text-white/60 transition-all duration-300 hover:text-white hover:bg-white/10">
+									Remove
+								</button>
+							{/if}
+						</div>
+						{#if discountResult?.ok && discountResult.discountAmount! > 0}
+							<p class="mt-2 text-xs text-emerald-400 flex items-center gap-1.5">
+								<svg class="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" /></svg>
+								Code applied — you save ₦{Number(discountResult.discountAmount).toLocaleString()}
+							</p>
+						{:else if discountResult && !discountResult.ok}
+							<p class="mt-2 text-xs text-red-400 flex items-center gap-1.5">
+								<svg class="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
+								{discountResult.error}
+							</p>
+						{/if}
 					</div>
 				</div>
 
@@ -331,7 +461,7 @@
 					</div>
 				{/each}
 
-				<!-- Pricing summary -->
+			<!-- Pricing summary -->
 				{#if selectedTicketObj}
 					<div class="glass-pill rounded-2xl p-4 space-y-3 animate-slide-up">
 						<div class="flex items-center justify-between text-sm">
@@ -340,18 +470,18 @@
 								{selectedTicketObj.price > 0 ? `₦${selectedTicketObj.price.toLocaleString()}` : 'Free'}
 							</span>
 						</div>
-						{#if appliedPricing?.discountAmount > 0}
+						{#if inlinePricing?.discountAmount && inlinePricing.discountAmount > 0}
 							<div class="flex items-center justify-between text-sm">
 								<span class="text-emerald-400 flex items-center gap-1.5">
 									<svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A2 2 0 013 12V7a4 4 0 014-4z" /></svg>
-									{appliedPricing.discountCode}
+									{inlinePricing.discountCode}
 								</span>
-								<span class="font-semibold text-emerald-400">-₦{Number(appliedPricing.discountAmount).toLocaleString()}</span>
+								<span class="font-semibold text-emerald-400">-₦{Number(inlinePricing.discountAmount).toLocaleString()}</span>
 							</div>
 							<div class="border-t border-white/10 pt-3 flex items-center justify-between">
 								<span class="text-sm font-bold text-white">Total</span>
 								<span class="text-lg font-black" style="color: {themeColour};">
-									₦{Number(appliedPricing.finalAmount).toLocaleString()}
+									₦{Number(inlinePricing.finalAmount).toLocaleString()}
 								</span>
 							</div>
 						{:else if selectedTicketObj.price > 0}
@@ -384,7 +514,7 @@
 								{#if showPayButton}
 									<span class="inline-flex items-center gap-2">
 										<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" /></svg>
-										Register & Pay ₦{selectedTicketObj?.price.toLocaleString()}
+										Register & Pay
 									</span>
 								{:else}
 									Register
@@ -656,6 +786,24 @@
 	}
 	@keyframes spinRing {
 		to { transform: rotate(360deg); }
+	}
+
+	/* ═══ Glow ring on success ═══ */
+	.glow-ring {
+		width: 100px;
+		height: 100px;
+		border-radius: 50%;
+		position: absolute;
+		top: 50%;
+		left: 50%;
+		transform: translate(-50%, -60%);
+		background: radial-gradient(circle, var(--theme) 0%, transparent 70%);
+		opacity: 0.15;
+		animation: glowPulse 2.5s ease-in-out infinite;
+	}
+	@keyframes glowPulse {
+		0%, 100% { transform: translate(-50%, -60%) scale(1); opacity: 0.15; }
+		50% { transform: translate(-50%, -60%) scale(1.3); opacity: 0.25; }
 	}
 
 	/* ═══ Animations ═══ */
