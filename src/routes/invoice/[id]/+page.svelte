@@ -28,7 +28,7 @@
 		<InvoiceTemplate
 			details={data.invoice.details}
 			invoiceId={data.invoice.id}
-			status={data.invoice.status}
+			status={data.invoice.status ?? undefined}
 			showPrintActions={true}
 			totalPaid={data.totalPaid ?? 0}
 		/>

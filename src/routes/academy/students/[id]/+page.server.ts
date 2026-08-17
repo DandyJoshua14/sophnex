@@ -7,6 +7,7 @@ import type { RequestEvent } from '@sveltejs/kit';
 export async function load(event: RequestEvent) {
 	const supabase = createClient(event);
 	const id = event.params.id;
+	if (!id) throw error(400, 'Student ID is required');
 	const [student, enrollments, payments] = await Promise.all([
 		getStudentById(supabase, id),
 		getEnrollmentsByStudent(supabase, id),

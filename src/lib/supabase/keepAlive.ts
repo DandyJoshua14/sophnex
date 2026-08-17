@@ -15,11 +15,11 @@ function randomBetween(min: number, max: number): number {
 /** Varied SDK surface: PostgREST reads and storage list. */
 function pickRandomPing(supabase: SupabaseClient): Promise<unknown> {
 	const pings: Array<(c: SupabaseClient) => Promise<unknown>> = [
-		(c) => c.from('academy_courses').select('id').limit(1),
-		(c) => c.from('invoices').select('id', { count: 'exact', head: true }),
-		(c) => c.from('academy_students').select('id').limit(1),
-		(c) => c.storage.from('academy-students').list('', { limit: 1 }),
-		(c) => c.from('academy_payments').select('id').limit(1)
+		async (c) => await c.from('academy_courses').select('id').limit(1),
+		async (c) => await c.from('invoices').select('id', { count: 'exact', head: true }),
+		async (c) => await c.from('academy_students').select('id').limit(1),
+		async (c) => await c.storage.from('academy-students').list('', { limit: 1 }),
+		async (c) => await c.from('academy_payments').select('id').limit(1)
 	];
 	return pings[randomBetween(0, pings.length - 1)](supabase);
 }

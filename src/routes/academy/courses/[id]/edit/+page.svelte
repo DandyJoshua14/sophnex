@@ -1,7 +1,7 @@
 <script lang="ts">
 	import CurrencyInput from '$lib/components/academy/CurrencyInput.svelte';
 
-	let { data } = $props();
+	let { data, form } = $props();
 </script>
 
 <svelte:head>
@@ -13,8 +13,8 @@
 	<p class="mt-1 text-sm text-white/70">{data.course?.name}</p>
 
 	<form method="POST" action="?/update" class="mt-6 space-y-5">
-		{#if data?.error}
-			<p class="rounded-xl bg-[var(--academy-coral)]/20 px-4 py-3 text-sm text-[var(--academy-coral)]" role="alert">{data.error}</p>
+		{#if form?.error}
+			<p class="rounded-xl bg-[var(--academy-coral)]/20 px-4 py-3 text-sm text-[var(--academy-coral)]" role="alert">{form.error}</p>
 		{/if}
 		<div>
 			<label for="name" class="mb-1 block text-sm font-medium text-white/80">Name</label>

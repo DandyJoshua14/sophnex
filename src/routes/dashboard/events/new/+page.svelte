@@ -21,6 +21,7 @@
 
 	let tickets = $state([{ name: 'General', price: '0', capacity: '' }]);
 	let customFields = $state<{ label: string; field_type: string; required: boolean }[]>([]);
+	let discountCodes = $state<{ code: string; description: string; discount_type: 'percentage' | 'fixed'; discount_value: string; max_uses: string; per_email_limit: string; starts_at: string; ends_at: string; active: boolean }[]>([]);
 
 	function addTicket() {
 		tickets = [...tickets, { name: '', price: '0', capacity: '' }];
@@ -33,6 +34,25 @@
 	}
 	function removeField(i: number) {
 		customFields = customFields.filter((_, idx) => idx !== i);
+	}
+	function addDiscountCode() {
+		discountCodes = [
+			...discountCodes,
+			{
+				code: '',
+				description: '',
+				discount_type: 'percentage',
+				discount_value: '10',
+				max_uses: '',
+				per_email_limit: '',
+				starts_at: '',
+				ends_at: '',
+				active: true
+			}
+		];
+	}
+	function removeDiscountCode(i: number) {
+		discountCodes = discountCodes.filter((_, idx) => idx !== i);
 	}
 
 	function handleFlyerChange(e: Event) {
@@ -227,6 +247,77 @@
 								<input name="ticket_capacity" type="number" min="1" bind:value={ticket.capacity} class="w-full rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-sm focus:border-[var(--brand)] focus:outline-none focus:ring-1 focus:ring-[var(--brand)]" placeholder="Unlimited" />
 							</div>
 						</div>
+					</div>
+				{/each}
+			</div>
+
+			<div class="rounded-2xl border border-[var(--border)] bg-white p-6 shadow-[var(--shadow-sm)] space-y-5">
+				<div class="flex items-center justify-between">
+					<div>
+						<h2 class="text-lg font-semibold text-[var(--text-primary)]">Discount Codes</h2>
+						<p class="text-xs text-[var(--text-muted)]">Optional promo codes (applies one code at a time)</p>
+					</div>
+					<button type="button" onclick={addDiscountCode} class="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--surface)]">
+						<svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" /></svg>
+						Add Code
+					</button>
+				</div>
+
+				{#if discountCodes.length === 0}
+					<p class="rounded-xl border border-dashed border-[var(--border)] py-6 text-center text-sm text-[var(--text-muted)]">No discount codes configured</p>
+				{/if}
+
+				{#each discountCodes as discount, i}
+					<div class="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 space-y-3">
+						<div class="flex items-center justify-between">
+							<span class="text-xs font-medium text-[var(--text-muted)]">Code {i + 1}</span>
+							<button type="button" onclick={() => removeDiscountCode(i)} class="text-xs text-red-500 hover:text-red-700">Remove</button>
+						</div>
+						<div class="grid gap-3 sm:grid-cols-2">
+							<div>
+								<label class="mb-1 block text-xs font-medium text-[var(--text-secondary)]">Code</label>
+								<input name="discount_code" bind:value={discount.code} type="text" placeholder="EARLYBIRD20" class="w-full rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-sm uppercase focus:border-[var(--brand)] focus:outline-none focus:ring-1 focus:ring-[var(--brand)]" />
+							</div>
+							<div>
+								<label class="mb-1 block text-xs font-medium text-[var(--text-secondary)]">Description</label>
+								<input name="discount_description" bind:value={discount.description} type="text" placeholder="Launch promo" class="w-full rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-sm focus:border-[var(--brand)] focus:outline-none focus:ring-1 focus:ring-[var(--brand)]" />
+							</div>
+						</div>
+						<div class="grid gap-3 sm:grid-cols-4">
+							<div>
+								<label class="mb-1 block text-xs font-medium text-[var(--text-secondary)]">Type</label>
+								<select name="discount_type" bind:value={discount.discount_type} class="w-full rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-sm focus:border-[var(--brand)] focus:outline-none focus:ring-1 focus:ring-[var(--brand)]">
+									<option value="percentage">Percentage</option>
+									<option value="fixed">Fixed amount</option>
+								</select>
+							</div>
+							<div>
+								<label class="mb-1 block text-xs font-medium text-[var(--text-secondary)]">Value</label>
+								<input name="discount_value" bind:value={discount.discount_value} type="number" min="0" step={discount.discount_type === 'percentage' ? '1' : '0.01'} class="w-full rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-sm focus:border-[var(--brand)] focus:outline-none focus:ring-1 focus:ring-[var(--brand)]" />
+							</div>
+							<div>
+								<label class="mb-1 block text-xs font-medium text-[var(--text-secondary)]">Max uses</label>
+								<input name="discount_max_uses" bind:value={discount.max_uses} type="number" min="1" placeholder="Unlimited" class="w-full rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-sm focus:border-[var(--brand)] focus:outline-none focus:ring-1 focus:ring-[var(--brand)]" />
+							</div>
+							<div>
+								<label class="mb-1 block text-xs font-medium text-[var(--text-secondary)]">Per email</label>
+								<input name="discount_per_email_limit" bind:value={discount.per_email_limit} type="number" min="1" placeholder="Unlimited" class="w-full rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-sm focus:border-[var(--brand)] focus:outline-none focus:ring-1 focus:ring-[var(--brand)]" />
+							</div>
+						</div>
+						<div class="grid gap-3 sm:grid-cols-2">
+							<div>
+								<label class="mb-1 block text-xs font-medium text-[var(--text-secondary)]">Starts at</label>
+								<input name="discount_starts_at" bind:value={discount.starts_at} type="datetime-local" class="w-full rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-sm focus:border-[var(--brand)] focus:outline-none focus:ring-1 focus:ring-[var(--brand)]" />
+							</div>
+							<div>
+								<label class="mb-1 block text-xs font-medium text-[var(--text-secondary)]">Ends at</label>
+								<input name="discount_ends_at" bind:value={discount.ends_at} type="datetime-local" class="w-full rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-sm focus:border-[var(--brand)] focus:outline-none focus:ring-1 focus:ring-[var(--brand)]" />
+							</div>
+						</div>
+						<label class="flex items-center gap-2 cursor-pointer">
+							<input name={`discount_active_${i}`} bind:checked={discount.active} type="checkbox" class="h-4 w-4 rounded border-[var(--border)] text-[var(--brand)] focus:ring-[var(--brand)]" />
+							<span class="text-xs text-[var(--text-secondary)]">Active</span>
+						</label>
 					</div>
 				{/each}
 			</div>

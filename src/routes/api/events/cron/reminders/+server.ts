@@ -40,6 +40,9 @@ export const POST: RequestHandler = async ({ request }) => {
 		if (!registrations) continue;
 
 		for (const reg of registrations) {
+			const ttName = Array.isArray(reg.event_ticket_types)
+				? (reg.event_ticket_types[0] as { name: string } | undefined)?.name
+				: (reg.event_ticket_types as { name: string } | null)?.name;
 			const result = await sendEventReminder({
 				attendeeName: reg.full_name,
 				attendeeEmail: reg.email,
@@ -48,7 +51,7 @@ export const POST: RequestHandler = async ({ request }) => {
 				eventTime: event.event_time,
 				venueName: event.venue_name,
 				venueAddress: event.venue_address,
-				ticketTypeName: (reg.event_ticket_types as { name: string } | null)?.name ?? 'General',
+				ticketTypeName: ttName ?? 'General',
 				ticketPrice: 0,
 				themeColour: event.theme_colour,
 				eventId: event.id

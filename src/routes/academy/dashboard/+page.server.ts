@@ -28,7 +28,10 @@ export async function load(event: RequestEvent) {
 		const byCourse: Record<string, number> = {};
 		for (const p of paymentsWithEnrollment ?? []) {
 			const enr = (enrollments ?? []).find((e: { id: string }) => e.id === p.enrollment_id);
-			const name = (enr as { academy_courses?: { name: string } | null })?.academy_courses?.name ?? 'Other';
+			const academyCourse = Array.isArray((enr as { academy_courses?: { name: string }[] | { name: string } | null } | undefined)?.academy_courses)
+				? ((enr as { academy_courses?: { name: string }[] | { name: string } | null } | undefined)?.academy_courses as { name: string }[])[0]
+				: ((enr as { academy_courses?: { name: string }[] | { name: string } | null } | undefined)?.academy_courses as { name: string } | null | undefined);
+			const name = academyCourse?.name ?? 'Other';
 			byCourse[name] = (byCourse[name] ?? 0) + Number(p.amount ?? 0);
 		}
 		revenuePerCourse = Object.entries(byCourse).map(([course_name, total]) => ({ course_name, total }));

@@ -31,6 +31,25 @@ export interface EventTicketType {
 	created_at: string | null;
 }
 
+export type EventDiscountType = 'percentage' | 'fixed';
+
+export interface EventDiscountCode {
+	id: string;
+	event_id: string;
+	code: string;
+	description: string | null;
+	discount_type: EventDiscountType;
+	discount_value: number;
+	max_uses: number | null;
+	per_email_limit: number | null;
+	starts_at: string | null;
+	ends_at: string | null;
+	active: boolean;
+	applicable_ticket_type_ids: string[] | null;
+	created_at: string | null;
+	updated_at: string | null;
+}
+
 export type CustomFieldType = 'text' | 'email' | 'phone' | 'number' | 'select' | 'checkbox' | 'textarea';
 
 export interface EventCustomField {
@@ -56,6 +75,13 @@ export interface EventRegistration {
 	custom_field_data: Record<string, unknown> | null;
 	status: RegistrationStatus;
 	payment_reference: string | null;
+	base_price: number | null;
+	discount_code_id: string | null;
+	discount_code: string | null;
+	discount_type: EventDiscountType | null;
+	discount_value: number | null;
+	discount_amount: number | null;
+	final_amount: number | null;
 	payment_amount: number | null;
 	payment_channel: string | null;
 	check_in_code: string;
@@ -74,6 +100,7 @@ export interface EventCheckin {
 export interface EventWithStats extends Event {
 	ticket_types?: EventTicketType[];
 	custom_fields?: EventCustomField[];
+	discount_codes?: EventDiscountCode[];
 	registration_count?: number;
 	checked_in_count?: number;
 }

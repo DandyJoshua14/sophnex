@@ -5,13 +5,16 @@ import type { RequestEvent } from '@sveltejs/kit';
 
 export async function load(event: RequestEvent) {
 	const supabase = createClient(event);
-	const course = await getCourseById(supabase, event.params.id);
+	const id = event.params.id;
+	if (!id) throw redirect(303, '/academy/courses');
+	const course = await getCourseById(supabase, id);
 	return { course };
 }
 
 export const actions = {
 	update: async (event: RequestEvent) => {
 		const id = event.params.id;
+		if (!id) return { error: 'Course ID is required' };
 		const form = await event.request.formData();
 		const name = String(form.get('name') ?? '').trim();
 		const description = (form.get('description') as string)?.trim() || null;

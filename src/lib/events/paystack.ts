@@ -48,7 +48,7 @@ function getSecretKey(): string {
 	return secretKey;
 }
 
-let resolvedSecretKey: string | null = getSecretKey();
+const resolvedSecretKey: string | null = getSecretKey();
 
 export async function initializeTransaction(params: PaystackInitializeParams): Promise<PaystackInitializeResponse> {
 	const res = await fetch('https://api.paystack.co/transaction/initialize', {

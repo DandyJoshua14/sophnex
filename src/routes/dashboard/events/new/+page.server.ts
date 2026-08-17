@@ -3,6 +3,20 @@ import type { Actions, PageServerLoad } from './$types';
 import { createAdminClient } from '$lib/supabase/server';
 import { createEvent, createTicketType, createCustomField, uploadFlyer } from '$lib/events/db';
 
+function parseOptionalInt(value: FormDataEntryValue | null): number | null {
+	if (!value) return null;
+	const parsed = Number.parseInt(String(value), 10);
+	return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+function parseOptionalDateTime(value: FormDataEntryValue | null): string | null {
+	if (!value) return null;
+	const raw = String(value).trim();
+	if (!raw) return null;
+	const parsed = new Date(raw);
+	return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+}
+
 export const load: PageServerLoad = async () => {
 	return {};
 };
@@ -96,6 +110,46 @@ export const actions: Actions = {
 				required,
 				sort_order: i
 			});
+		}
+
+		const discountCodes = formData.getAll('discount_code');
+		const discountTypes = formData.getAll('discount_type');
+		const discountValues = formData.getAll('discount_value');
+		const discountMaxUses = formData.getAll('discount_max_uses');
+		const discountPerEmailLimits = formData.getAll('discount_per_email_limit');
+		const discountStartsAt = formData.getAll('discount_starts_at');
+		const discountEndsAt = formData.getAll('discount_ends_at');
+		const discountDescriptions = formData.getAll('discount_description');
+
+		for (let i = 0; i < discountCodes.length; i++) {
+			const codeRaw = String(discountCodes[i] ?? '').trim();
+			if (!codeRaw) continue;
+
+			const value = Number.parseFloat(String(discountValues[i] ?? ''));
+			if (!Number.isFinite(value) || value <= 0) {
+				return fail(400, { error: `Discount value for code ${codeRaw} must be greater than 0` });
+			}
+
+			const startsAt = parseOptionalDateTime(discountStartsAt[i] ?? null);
+			const endsAt = parseOptionalDateTime(discountEndsAt[i] ?? null);
+			if (startsAt && endsAt && new Date(endsAt).getTime() <= new Date(startsAt).getTime()) {
+				return fail(400, { error: `End date for code ${codeRaw} must be after start date` });
+			}
+
+			const { error: discountError } = await supabase.from('event_discount_codes').insert({
+				event_id: event.id,
+				code: codeRaw.toUpperCase(),
+				description: String(discountDescriptions[i] ?? '').trim() || null,
+				discount_type: String(discountTypes[i] ?? 'percentage') === 'fixed' ? 'fixed' : 'percentage',
+				discount_value: Number(value.toFixed(2)),
+				max_uses: parseOptionalInt(discountMaxUses[i] ?? null),
+				per_email_limit: parseOptionalInt(discountPerEmailLimits[i] ?? null),
+				starts_at: startsAt,
+				ends_at: endsAt,
+				active: formData.get(`discount_active_${i}`) === 'on'
+			});
+
+			if (discountError) return fail(400, { error: discountError.message });
 		}
 
 		throw redirect(303, `/dashboard/events/${event.id}`);

@@ -1,9 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Event, EventTicketType, EventCustomField, EventRegistration, EventCheckin, EventWithStats } from './types';
+import type { Event, EventTicketType, EventCustomField, EventRegistration, EventCheckin, EventWithStats, EventDiscountCode, EventDiscountType } from './types';
 
 const TABLE_EVENTS = 'events';
 const TABLE_TICKET_TYPES = 'event_ticket_types';
 const TABLE_CUSTOM_FIELDS = 'event_custom_fields';
+const TABLE_DISCOUNT_CODES = 'event_discount_codes';
 const TABLE_REGISTRATIONS = 'event_registrations';
 const TABLE_CHECKINS = 'event_checkins';
 
@@ -28,16 +29,18 @@ export async function getEventById(supabase: SupabaseClient, id: string) {
 }
 
 export async function getEventWithDetails(supabase: SupabaseClient, id: string) {
-	const [eventResult, ticketTypesResult, customFieldsResult, regCountResult] = await Promise.all([
+	const [eventResult, ticketTypesResult, customFieldsResult, discountCodesResult, regCountResult] = await Promise.all([
 		supabase.from(TABLE_EVENTS).select('*').eq('id', id).single(),
 		supabase.from(TABLE_TICKET_TYPES).select('*').eq('event_id', id).order('sort_order'),
 		supabase.from(TABLE_CUSTOM_FIELDS).select('*').eq('event_id', id).order('sort_order'),
+		supabase.from(TABLE_DISCOUNT_CODES).select('*').eq('event_id', id).order('created_at', { ascending: false }),
 		supabase.from(TABLE_REGISTRATIONS).select('id', { count: 'exact', head: true }).eq('event_id', id).eq('status', 'confirmed')
 	]);
 	if (eventResult.error) throw eventResult.error;
 	const event = eventResult.data as Event;
 	const ticketTypes = (ticketTypesResult.data ?? []) as EventTicketType[];
 	const customFields = (customFieldsResult.data ?? []) as EventCustomField[];
+	const discountCodes = (discountCodesResult.data ?? []) as EventDiscountCode[];
 	const registrationCount = regCountResult.count ?? 0;
 
 	let checkedInCount = 0;
@@ -51,7 +54,7 @@ export async function getEventWithDetails(supabase: SupabaseClient, id: string) 
 		}
 	}
 
-	return { ...event, ticket_types: ticketTypes, custom_fields: customFields, registration_count: registrationCount, checked_in_count: checkedInCount } as EventWithStats;
+	return { ...event, ticket_types: ticketTypes, custom_fields: customFields, discount_codes: discountCodes, registration_count: registrationCount, checked_in_count: checkedInCount } as EventWithStats;
 }
 
 export async function createEvent(supabase: SupabaseClient, row: Partial<Event>) {
@@ -110,6 +113,14 @@ export async function createCustomField(supabase: SupabaseClient, row: Partial<E
 	return data as EventCustomField;
 }
 
+// ─── Discount Codes ───────────────────────────────────────
+
+export async function getDiscountCodes(supabase: SupabaseClient, eventId: string) {
+	const { data, error } = await supabase.from(TABLE_DISCOUNT_CODES).select('*').eq('event_id', eventId).order('created_at', { ascending: false });
+	if (error) throw error;
+	return (data ?? []) as EventDiscountCode[];
+}
+
 export async function deleteCustomField(supabase: SupabaseClient, id: string) {
 	const { error } = await supabase.from(TABLE_CUSTOM_FIELDS).delete().eq('id', id);
 	if (error) throw error;
@@ -143,7 +154,26 @@ export async function getRegistrationByCode(supabase: SupabaseClient, code: stri
 	return data as EventRegistration & { event_ticket_types: { name: string; price: number } | null; events: { title: string; event_date: string; event_time: string; venue_name: string | null; venue_address: string | null; theme_colour: string } | null };
 }
 
-export async function createRegistration(supabase: SupabaseClient, row: { event_id: string; ticket_type_id: string; full_name: string; email: string; phone?: string; custom_field_data?: Record<string, unknown>; status?: string; payment_reference?: string; check_in_code: string }) {
+export async function createRegistration(supabase: SupabaseClient, row: {
+	event_id: string;
+	ticket_type_id: string;
+	full_name: string;
+	email: string;
+	phone?: string;
+	custom_field_data?: Record<string, unknown>;
+	status?: string;
+	payment_reference?: string;
+	check_in_code: string;
+	base_price?: number;
+	discount_code_id?: string | null;
+	discount_code?: string | null;
+	discount_type?: EventDiscountType | null;
+	discount_value?: number | null;
+	discount_amount?: number;
+	final_amount?: number;
+	payment_amount?: number | null;
+	payment_channel?: string | null;
+}) {
 	const { data, error } = await supabase.from(TABLE_REGISTRATIONS).insert(row).select().single();
 	if (error) throw error;
 	return data as EventRegistration;
@@ -222,6 +252,73 @@ export async function resolveEventsFlyers<T extends { flyer_url: string | null }
 			flyer_url: await resolveFlyerUrl(supabase, e)
 		}))
 	);
+}
+
+export interface DiscountReservationResult {
+	ok: boolean;
+	error: string | null;
+	discount_code_id: string | null;
+	discount_code: string | null;
+	discount_type: EventDiscountType | null;
+	discount_value: number | null;
+	discount_amount: number | null;
+	final_amount: number | null;
+}
+
+export async function reserveEventDiscountCode(
+	supabase: SupabaseClient,
+	params: {
+		eventId: string;
+		ticketTypeId: string;
+		email: string;
+		discountCode: string;
+		originalAmount: number;
+		paymentReference: string;
+	}
+) {
+	const { data, error } = await supabase.rpc('reserve_event_discount_code', {
+		p_event_id: params.eventId,
+		p_ticket_type_id: params.ticketTypeId,
+		p_email: params.email,
+		p_discount_code: params.discountCode,
+		p_original_amount: params.originalAmount,
+		p_payment_reference: params.paymentReference
+	});
+	if (error) throw error;
+	const row = (data?.[0] ?? null) as DiscountReservationResult | null;
+	if (!row) {
+		return {
+			ok: true,
+			error: null,
+			discount_code_id: null,
+			discount_code: null,
+			discount_type: null,
+			discount_value: null,
+			discount_amount: 0,
+			final_amount: params.originalAmount
+		} as DiscountReservationResult;
+	}
+	return row;
+}
+
+export async function releaseEventDiscountReservation(supabase: SupabaseClient, paymentReference: string) {
+	const { error } = await supabase.rpc('release_event_discount_reservation', {
+		p_payment_reference: paymentReference
+	});
+	if (error) throw error;
+}
+
+export async function finalizeEventDiscountUsage(
+	supabase: SupabaseClient,
+	params: { paymentReference: string; registrationId: string; paidAmount: number | null }
+) {
+	const { data, error } = await supabase.rpc('finalize_event_discount_usage', {
+		p_payment_reference: params.paymentReference,
+		p_registration_id: params.registrationId,
+		p_paid_amount: params.paidAmount
+	});
+	if (error) throw error;
+	return (data ?? []) as { discount_code: string; discount_amount: number; final_amount: number }[];
 }
 
 // ─── Helpers ─────────────────────────────────────────────

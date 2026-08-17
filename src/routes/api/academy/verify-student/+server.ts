@@ -4,10 +4,10 @@ import { isAcademyUser } from '$lib/academy/types';
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 
-export const GET: RequestHandler = async ({ url, event }) => {
+export const GET: RequestHandler = async (event) => {
 	const email = event.locals.user?.email?.toLowerCase();
 	if (!event.locals.user || !isAcademyUser(email)) return json({ error: 'Unauthorized' }, { status: 401 });
-	const student_id = url.searchParams.get('student_id')?.trim();
+	const student_id = event.url.searchParams.get('student_id')?.trim();
 	if (!student_id) return json({ error: 'student_id required' }, { status: 400 });
 	const supabase = createClient(event);
 	const student = await getStudentByStudentId(supabase, student_id);

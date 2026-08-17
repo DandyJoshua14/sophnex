@@ -2,7 +2,7 @@ import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { createAdminClient } from '$lib/supabase/server';
 import { verifyTransaction, koboToNaira } from '$lib/events/paystack';
-import { createRegistration } from '$lib/events/db';
+import { createRegistration, finalizeEventDiscountUsage, releaseEventDiscountReservation } from '$lib/events/db';
 import { sendRegistrationConfirmation } from '$lib/events/email';
 import crypto from 'crypto';
 
@@ -72,6 +72,16 @@ export const POST: RequestHandler = async ({ request }) => {
 		// Verify with Paystack API to be safe
 		const verifyResult = await verifyTransaction(reference);
 		if (!verifyResult.status || verifyResult.data.status !== 'success') {
+			await releaseEventDiscountReservation(supabase, reference);
+			await supabase.from('event_pending_registrations').delete().eq('payment_reference', reference);
+			return json({ received: true });
+		}
+
+		const paidAmount = koboToNaira(verifyResult.data.amount);
+		const expectedAmount = Number(pending.final_amount ?? pending.base_price ?? 0);
+		if (Math.abs(paidAmount - expectedAmount) > 0.01) {
+			await releaseEventDiscountReservation(supabase, reference);
+			await supabase.from('event_pending_registrations').delete().eq('payment_reference', reference);
 			return json({ received: true });
 		}
 
@@ -85,18 +95,23 @@ export const POST: RequestHandler = async ({ request }) => {
 			custom_field_data: pending.custom_field_data ?? undefined,
 			status: 'confirmed',
 			payment_reference: reference,
-			check_in_code: pending.check_in_code
+			check_in_code: pending.check_in_code,
+			base_price: pending.base_price ?? null,
+			discount_code_id: pending.discount_code_id ?? null,
+			discount_code: pending.discount_code ?? null,
+			discount_type: pending.discount_type ?? null,
+			discount_value: pending.discount_value ?? null,
+			discount_amount: pending.discount_amount ?? 0,
+			final_amount: pending.final_amount ?? paidAmount,
+			payment_amount: paidAmount,
+			payment_channel: verifyResult.data.channel
 		});
 
-		// Update with payment details
-		await supabase
-			.from('event_registrations')
-			.update({
-				payment_amount: koboToNaira(verifyResult.data.amount),
-				payment_channel: verifyResult.data.channel,
-				updated_at: new Date().toISOString()
-			})
-			.eq('id', registration.id);
+		await finalizeEventDiscountUsage(supabase, {
+			paymentReference: reference,
+			registrationId: registration.id,
+			paidAmount
+		});
 
 		// Increment sold count
 		await supabase.rpc('increment_ticket_sold_count', { p_ticket_type_id: pending.ticket_type_id });
@@ -118,7 +133,7 @@ export const POST: RequestHandler = async ({ request }) => {
 				venueName: eventData.venue_name ?? null,
 				venueAddress: eventData.venue_address ?? null,
 				ticketTypeName: ticketType?.name ?? 'General',
-				ticketPrice: ticketType?.price ?? 0,
+				ticketPrice: pending.final_amount ?? ticketType?.price ?? 0,
 				checkInCode: pending.check_in_code,
 				themeColour: eventData.theme_colour,
 				eventId: eventData.id

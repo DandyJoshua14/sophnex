@@ -3,8 +3,12 @@
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import { formatCurrency } from '$lib/invoice/currency';
+import type { InvoiceRecord } from '$lib/invoice/types';
+import type { PaymentRecord } from '$lib/db/types';
 
 	let { data } = $props();
+	let recentInvoices = $derived((data.recentInvoices ?? []) as InvoiceRecord[]);
+	let recentPayments = $derived((data.recentPayments ?? []) as PaymentRecord[]);
 </script>
 
 <svelte:head>
@@ -44,11 +48,11 @@
 				<h2 class="text-base font-semibold text-[var(--text-primary)] sm:text-lg">Recent Invoices</h2>
 			</div>
 			<div class="min-w-0 p-4 sm:p-5">
-				{#if (data.recentInvoices?.length ?? 0) === 0}
+				{#if recentInvoices.length === 0}
 					<EmptyState title="No invoices yet" description="Create your first invoice from the Invoices section." actionLabel="New invoice" actionHref="/dashboard/invoices/new" icon="doc" />
 				{:else}
 					<ul class="divide-y divide-[var(--border)]">
-						{#each (data.recentInvoices ?? []) as inv}
+						{#each recentInvoices as inv}
 							<li class="flex min-w-0 items-center justify-between gap-2 py-3 first:pt-0 last:pb-0">
 								<div class="min-w-0 flex-1 truncate">
 									<a href="/invoice/{inv.id}" class="font-medium text-[var(--text-primary)] hover:text-[var(--brand)]">{inv.id}</a>
@@ -80,11 +84,11 @@
 				<h2 class="text-base font-semibold text-[var(--text-primary)] sm:text-lg">Recent Payments</h2>
 			</div>
 			<div class="min-w-0 p-4 sm:p-5">
-				{#if (data.recentPayments?.length ?? 0) === 0}
+				{#if recentPayments.length === 0}
 					<EmptyState title="No payments yet" description="Payments will appear here when recorded." actionLabel="Add payment" actionHref="/dashboard/payments" icon="payment" />
 				{:else}
 					<ul class="divide-y divide-[var(--border)]">
-						{#each (data.recentPayments ?? []) as pay}
+						{#each recentPayments as pay}
 							<li class="flex min-w-0 items-center justify-between gap-2 py-3 first:pt-0 last:pb-0">
 								<div class="min-w-0 flex-1 truncate">
 									{#if pay.invoice_id}

@@ -1,23 +1,27 @@
+import { json } from '@sveltejs/kit';
+import type { RequestHandler } from './$types';
 import { createAdminClient } from '$lib/supabase/server';
 import { verifyTransaction, koboToNaira } from '$lib/events/paystack';
-import { createRegistration, generateCheckInCode } from '$lib/events/db';
+import { createRegistration, finalizeEventDiscountUsage, releaseEventDiscountReservation } from '$lib/events/db';
 import { sendRegistrationConfirmation } from '$lib/events/email';
 
-export const GET: RequestHandler = async ({ url }) => {
+export const GET: RequestHandler = async ({ url, request }) => {
 	const ref = url.searchParams.get('ref');
+	const wantsJson = request.headers.get('accept')?.includes('application/json');
 
 	if (!ref) {
+		if (wantsJson) {
+			return json({ success: false, error: 'Missing payment reference' }, { status: 400 });
+		}
 		return new Response('Missing payment reference', { status: 400 });
 	}
 
 	const supabase = createAdminClient();
 
 	try {
-		// Verify with Paystack
 		const result = await verifyTransaction(ref);
 
 		if (result.status && result.data.status === 'success') {
-			// Look up pending registration data
 			const { data: pending } = await supabase
 				.from('event_pending_registrations')
 				.select('*')
@@ -25,7 +29,6 @@ export const GET: RequestHandler = async ({ url }) => {
 				.maybeSingle();
 
 			if (!pending) {
-				// Might already have been processed (webhook hit first)
 				const { data: existingReg } = await supabase
 					.from('event_registrations')
 					.select('event_id')
@@ -33,15 +36,34 @@ export const GET: RequestHandler = async ({ url }) => {
 					.maybeSingle();
 
 				if (existingReg) {
+					if (wantsJson) {
+						return json({ success: true, event_id: existingReg.event_id, alreadyProcessed: true });
+					}
 					return new Response(redirectHtml(existingReg.event_id), {
 						status: 200,
 						headers: { 'Content-Type': 'text/html' }
 					});
 				}
+				if (wantsJson) {
+					return json({ success: false, error: 'Registration data not found' }, { status: 404 });
+				}
 				return new Response('Registration data not found', { status: 404 });
 			}
 
-			// Create the real registration
+			const paidAmount = koboToNaira(result.data.amount);
+			const expectedAmount = Number(pending.final_amount ?? pending.base_price ?? 0);
+			if (Math.abs(paidAmount - expectedAmount) > 0.01) {
+				await releaseEventDiscountReservation(supabase, ref);
+				await supabase.from('event_pending_registrations').delete().eq('payment_reference', ref);
+				if (wantsJson) {
+					return json({ success: false, error: 'Paid amount does not match expected amount', event_id: pending.event_id }, { status: 400 });
+				}
+				return new Response(paymentFailedHtml(pending.event_id), {
+					status: 200,
+					headers: { 'Content-Type': 'text/html' }
+				});
+			}
+
 			const registration = await createRegistration(supabase, {
 				event_id: pending.event_id,
 				ticket_type_id: pending.ticket_type_id,
@@ -51,26 +73,27 @@ export const GET: RequestHandler = async ({ url }) => {
 				custom_field_data: pending.custom_field_data ?? undefined,
 				status: 'confirmed',
 				payment_reference: ref,
-				check_in_code: pending.check_in_code
+				check_in_code: pending.check_in_code,
+				base_price: pending.base_price ?? null,
+				discount_code_id: pending.discount_code_id ?? null,
+				discount_code: pending.discount_code ?? null,
+				discount_type: pending.discount_type ?? null,
+				discount_value: pending.discount_value ?? null,
+				discount_amount: pending.discount_amount ?? 0,
+				final_amount: pending.final_amount ?? paidAmount,
+				payment_amount: paidAmount,
+				payment_channel: result.data.channel
 			});
 
-			// Update with payment details
-			await supabase
-				.from('event_registrations')
-				.update({
-					payment_amount: koboToNaira(result.data.amount),
-					payment_channel: result.data.channel,
-					updated_at: new Date().toISOString()
-				})
-				.eq('id', registration.id);
+			await finalizeEventDiscountUsage(supabase, {
+				paymentReference: ref,
+				registrationId: registration.id,
+				paidAmount
+			});
 
-			// Increment sold count
 			await supabase.rpc('increment_ticket_sold_count', { p_ticket_type_id: pending.ticket_type_id });
-
-			// Delete pending data
 			await supabase.from('event_pending_registrations').delete().eq('payment_reference', ref);
 
-			// Send confirmation email
 			const { data: event } = await supabase.from('events').select('*').eq('id', pending.event_id).single();
 			const { data: ticketType } = await supabase.from('event_ticket_types').select('name, price').eq('id', pending.ticket_type_id).single();
 
@@ -84,37 +107,56 @@ export const GET: RequestHandler = async ({ url }) => {
 					venueName: event.venue_name ?? null,
 					venueAddress: event.venue_address ?? null,
 					ticketTypeName: ticketType?.name ?? 'General',
-					ticketPrice: ticketType?.price ?? 0,
+					ticketPrice: pending.final_amount ?? ticketType?.price ?? 0,
 					checkInCode: pending.check_in_code,
 					themeColour: event.theme_colour,
 					eventId: event.id
 				});
 			}
 
+			if (wantsJson) {
+				return json({
+					success: true,
+					event_id: pending.event_id,
+					registration: {
+						email: pending.email,
+						check_in_code: pending.check_in_code,
+						full_name: pending.full_name
+					},
+					email: pending.email,
+					check_in_code: pending.check_in_code
+				});
+			}
 			return new Response(redirectHtml(pending.event_id), {
 				status: 200,
 				headers: { 'Content-Type': 'text/html' }
 			});
 		}
 
-		// Payment not successful — get event_id from pending for redirect
+		// Payment not successful
 		const { data: pending } = await supabase
 			.from('event_pending_registrations')
 			.select('event_id')
 			.eq('payment_reference', ref)
 			.maybeSingle();
 
-		// Delete the pending registration (user can retry)
 		if (pending) {
 			await supabase.from('event_pending_registrations').delete().eq('payment_reference', ref);
+			await releaseEventDiscountReservation(supabase, ref);
 		}
 
+		if (wantsJson) {
+			return json({ success: false, error: 'Payment was not successful', event_id: pending?.event_id });
+		}
 		return new Response(paymentFailedHtml(pending?.event_id), {
 			status: 200,
 			headers: { 'Content-Type': 'text/html' }
 		});
 	} catch (e) {
 		console.error('Paystack verify error:', e);
+		if (wantsJson) {
+			return json({ success: false, error: 'Verification failed' }, { status: 500 });
+		}
 		return new Response('Verification failed', { status: 500 });
 	}
 };

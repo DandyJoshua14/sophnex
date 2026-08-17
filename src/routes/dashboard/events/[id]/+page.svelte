@@ -15,11 +15,45 @@
 	let selectedReg = $state<any>(null);
 	let modalLoading = $state(false);
 	let modalFeedback = $state<{ type: 'success' | 'error'; message: string } | null>(null);
+	type DiscountSummaryRow = {
+		id: string;
+		code: string;
+		active: boolean;
+		discount_type: string;
+		discount_value: number;
+		max_uses: number | null;
+		applied_count: number;
+		reserved_count: number;
+		remaining_uses: number | null;
+	};
+	let discountFilter = $state<'all' | 'active' | 'inactive'>('all');
+	let discountSort = $state<'usage_desc' | 'usage_asc' | 'code_asc'>('usage_desc');
 
 	let event = $derived(data.event);
 	let registrations = $derived(data.registrations ?? []);
 	let checkins = $derived(data.checkins ?? []);
 	let publicUrl = $derived(data.publicUrl);
+	let discountSummary = $derived((data.discountSummary ?? []) as DiscountSummaryRow[]);
+	let topDiscountCode = $derived(
+		discountSummary.length > 0
+			? [...discountSummary].sort((a, b) => (b.applied_count - a.applied_count) || (b.reserved_count - a.reserved_count))[0]
+			: null
+	);
+	let visibleDiscountSummary = $derived(
+		[...discountSummary]
+			.filter((row) => {
+				if (discountFilter === 'active') return row.active;
+				if (discountFilter === 'inactive') return !row.active;
+				return true;
+			})
+			.sort((a, b) => {
+				if (discountSort === 'code_asc') return a.code.localeCompare(b.code);
+				const aLive = a.applied_count + a.reserved_count;
+				const bLive = b.applied_count + b.reserved_count;
+				if (discountSort === 'usage_asc') return aLive - bLive;
+				return bLive - aLive;
+			})
+	);
 
 	function copyLink() {
 		const url = `${$page.url.origin}${publicUrl}`;
@@ -52,6 +86,10 @@
 		return 'bg-slate-100 text-slate-600';
 	}
 
+	function discountLabel(type: string, value: number) {
+		return type === 'percentage' ? `${value}% off` : `N${value.toLocaleString()} off`;
+	}
+
 	function isAlreadyCheckedIn(regId: string) {
 		return checkins.some((c: any) => c.registration_id === regId);
 	}
@@ -72,7 +110,7 @@
 		if (form?.modalSuccess || form?.modalError) {
 			modalFeedback = form.modalSuccess
 				? { type: 'success', message: form.modalSuccess }
-				: { type: 'error', message: form.modalError };
+				: { type: 'error', message: String(form.modalError ?? 'Action failed') };
 			modalLoading = false;
 		}
 	});
@@ -154,7 +192,7 @@
 
 	<!-- Overview Tab -->
 	{#if activeTab === 'overview'}
-		<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+		<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
 			<div class="rounded-2xl border border-[var(--border)] bg-white p-5">
 				<p class="text-xs font-medium text-[var(--text-muted)]">Registrations</p>
 				<p class="mt-1 text-2xl font-bold" style="color: {event.theme_colour};">{data.regTotal}</p>
@@ -174,6 +212,11 @@
 				<p class="text-xs font-medium text-[var(--text-muted)]">Capacity</p>
 				<p class="mt-1 text-2xl font-bold text-[var(--text-primary)]">{event.capacity ?? '∞'}</p>
 				<p class="mt-0.5 text-xs text-[var(--text-muted)]">{event.waitlist_enabled ? 'Waitlist enabled' : 'No waitlist'}</p>
+			</div>
+			<div class="rounded-2xl border border-[var(--border)] bg-white p-5">
+				<p class="text-xs font-medium text-[var(--text-muted)]">Top Discount Code</p>
+				<p class="mt-1 truncate font-mono text-lg font-bold text-[var(--text-primary)]">{topDiscountCode?.code ?? '—'}</p>
+				<p class="mt-0.5 text-xs text-[var(--text-muted)]">{topDiscountCode ? `${topDiscountCode.applied_count} applied` : 'No discount usage yet'}</p>
 			</div>
 		</div>
 
@@ -216,6 +259,52 @@
 					</div>
 				{/each}
 			</div>
+		</div>
+
+		<!-- Discount Codes -->
+		<div class="mt-6 rounded-2xl border border-[var(--border)] bg-white p-6">
+			<div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+				<h3 class="text-sm font-semibold text-[var(--text-primary)]">Discount Codes</h3>
+				<div class="flex items-center gap-2">
+					<span class="text-xs text-[var(--text-muted)]">{discountSummary.length} code(s)</span>
+					<select bind:value={discountFilter} class="rounded-lg border border-[var(--border)] bg-white px-2.5 py-1.5 text-xs text-[var(--text-secondary)]">
+						<option value="all">All</option>
+						<option value="active">Active</option>
+						<option value="inactive">Inactive</option>
+					</select>
+					<select bind:value={discountSort} class="rounded-lg border border-[var(--border)] bg-white px-2.5 py-1.5 text-xs text-[var(--text-secondary)]">
+						<option value="usage_desc">Usage high-low</option>
+						<option value="usage_asc">Usage low-high</option>
+						<option value="code_asc">Code A-Z</option>
+					</select>
+				</div>
+			</div>
+			{#if discountSummary.length === 0}
+				<p class="rounded-xl border border-dashed border-[var(--border)] px-4 py-6 text-center text-sm text-[var(--text-muted)]">No discount codes configured yet.</p>
+			{:else if visibleDiscountSummary.length === 0}
+				<p class="rounded-xl border border-dashed border-[var(--border)] px-4 py-6 text-center text-sm text-[var(--text-muted)]">No discount codes match this filter.</p>
+			{:else}
+				<div class="space-y-3">
+					{#each visibleDiscountSummary as code}
+						<div class="rounded-xl bg-[var(--surface)] p-4">
+							<div class="flex items-start justify-between gap-3">
+								<div>
+									<div class="flex items-center gap-2">
+										<p class="font-mono text-sm font-semibold text-[var(--text-primary)]">{code.code}</p>
+										<span class="rounded-full px-2 py-0.5 text-[11px] font-medium {code.active ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'}">{code.active ? 'active' : 'inactive'}</span>
+									</div>
+									<p class="mt-1 text-xs text-[var(--text-muted)]">{discountLabel(code.discount_type, code.discount_value)}</p>
+								</div>
+								<div class="text-right">
+									<p class="text-xs text-[var(--text-muted)]">Applied: <span class="font-semibold text-[var(--text-primary)]">{code.applied_count}</span></p>
+									<p class="text-xs text-[var(--text-muted)]">Reserved: <span class="font-semibold text-[var(--text-primary)]">{code.reserved_count}</span></p>
+									<p class="text-xs text-[var(--text-muted)]">Remaining: <span class="font-semibold text-[var(--text-primary)]">{code.remaining_uses ?? 'Unlimited'}</span></p>
+								</div>
+							</div>
+						</div>
+					{/each}
+				</div>
+			{/if}
 		</div>
 
 		<!-- Actions -->

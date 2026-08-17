@@ -13,6 +13,7 @@ export const load: PageServerLoad = async ({ params }) => {
 		const { data: registrations, total: regTotal } = await getRegistrations(supabase, params.id, { limit: 100 });
 		const checkins = await getCheckinsForEvent(supabase, params.id);
 		const publicUrl = `/event/${params.id}`;
+		const discountCodes = event.discount_codes ?? [];
 
 		// Ticket breakdown
 		const ticketBreakdown = await Promise.all(
@@ -39,17 +40,59 @@ export const load: PageServerLoad = async ({ params }) => {
 		// Revenue
 		const { data: paidRegs } = await supabase
 			.from('event_registrations')
-			.select('event_ticket_types(price)')
+			.select('payment_amount, final_amount, event_ticket_types(price)')
 			.eq('event_id', params.id)
 			.eq('status', 'confirmed');
 		const revenue = (paidRegs ?? []).reduce((sum, r) => {
-			const price = Array.isArray(r.event_ticket_types)
+			const ticketPrice = Array.isArray(r.event_ticket_types)
 				? (r.event_ticket_types[0] as { price: number } | undefined)?.price ?? 0
 				: (r.event_ticket_types as { price: number } | null)?.price ?? 0;
-			return sum + price;
+			const amount = r.payment_amount ?? r.final_amount ?? ticketPrice;
+			return sum + Number(amount || 0);
 		}, 0);
 
-		return { event: { ...event, flyer_url: flyerUrl }, registrations, regTotal, checkins, publicUrl, ticketBreakdown, revenue };
+		let discountSummary: Array<{
+			id: string;
+			code: string;
+			active: boolean;
+			discount_type: string;
+			discount_value: number;
+			max_uses: number | null;
+			applied_count: number;
+			reserved_count: number;
+			remaining_uses: number | null;
+		}> = [];
+
+		if (discountCodes.length > 0) {
+			const codeIds = discountCodes.map((code) => code.id);
+			const nowIso = new Date().toISOString();
+			const { data: usageRows } = await supabase
+				.from('event_discount_code_usages')
+				.select('discount_code_id, status, expires_at')
+				.in('discount_code_id', codeIds);
+
+			discountSummary = discountCodes.map((code) => {
+				const usages = (usageRows ?? []).filter((row) => row.discount_code_id === code.id);
+				const appliedCount = usages.filter((row) => row.status === 'applied').length;
+				const reservedCount = usages.filter((row) => row.status === 'reserved' && (!row.expires_at || row.expires_at > nowIso)).length;
+				const liveUsage = appliedCount + reservedCount;
+				const remainingUses = code.max_uses ? Math.max(code.max_uses - liveUsage, 0) : null;
+
+				return {
+					id: code.id,
+					code: code.code,
+					active: code.active,
+					discount_type: code.discount_type,
+					discount_value: code.discount_value,
+					max_uses: code.max_uses,
+					applied_count: appliedCount,
+					reserved_count: reservedCount,
+					remaining_uses: remainingUses
+				};
+			});
+		}
+
+		return { event: { ...event, flyer_url: flyerUrl }, registrations, regTotal, checkins, publicUrl, ticketBreakdown, revenue, discountSummary };
 	} catch (e) {
 		throw error(404, 'Event not found');
 	}

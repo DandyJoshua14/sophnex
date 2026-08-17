@@ -1,25 +1,31 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { page } from '$app/stores';
-	import { onMount } from 'svelte';
 	let { data, form } = $props();
 	let selectedTicket = $state('');
 	let submitting = $state(false);
 	let showSuccess = $state(false);
-	let paying = $state(false);
+	let redirecting = $state(false);
 	let pendingEmail = $state('');
-	let verifying = $state(false);
 
 	let event = $derived(data.event);
 	let themeColour = $derived(event.theme_colour);
 	let ticketTypes = $derived((event.ticket_types ?? []).filter((t: { active: boolean }) => t.active));
 	let isPaid = $derived(ticketTypes.some((t: { price: number }) => t.price > 0));
 
-	// For paid tickets: show success if returning from payment verify
-	let paidSuccess = $derived(data.paymentStatus === 'success' && data.successRegistration);
+	let paidSuccess = $state<{ full_name?: string; email: string; check_in_code?: string | null } | null>(
+		data.paymentStatus === 'success' && data.successRegistration
+			? {
+				full_name: data.successRegistration.full_name,
+				email: data.successRegistration.email,
+				check_in_code: data.successRegistration.check_in_code
+			}
+			: null
+	);
 
 	let selectedTicketObj = $derived(ticketTypes.find((t: { id: string }) => t.id === selectedTicket));
 	let showPayButton = $derived(selectedTicketObj && selectedTicketObj.price > 0);
+	let appliedPricing = $derived((form as any)?.pricing ?? null);
 
 	function getRemaining(ticket: { capacity: number | null; sold_count: number }) {
 		if (!ticket.capacity) return null;
@@ -36,50 +42,18 @@
 		return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`;
 	}
 
-	function initPaystackPop(accessCode: string, email: string, amount: number, reference: string) {
-		const handler = (window as any).PaystackPop?.setup({
-			key: "pk_test_96a7912fcb12f511f66ae8548ad8f61a2e1a3515",
-			email,
-			amount: amount * 100,
-			currency: 'NGN',
-			ref: reference,
-			access_code: accessCode,
-			onSuccess: (transaction: any) => {
-				verifying = true;
-				window.location.href = `/api/events/paystack/verify?ref=${transaction.reference}`;
-			},
-			onClose: () => {
-				if (!verifying) {
-					paying = false;
-				}
-			}
-		});
-		handler.openIframe();
-	}
-
-	onMount(() => {
-		// Check for payment result in URL
-		const paymentResult = $page.url.searchParams.get('payment');
-		if (paymentResult === 'success') {
-			showSuccess = true;
-		}
-	});
-
 	$effect(() => {
-		if (form?.needsPayment && form?.accessCode) {
-			paying = true;
-			initPaystackPop(
-				form.accessCode,
-				pendingEmail || ((form as any).pendingEmail ?? ''),
-				form.amount ?? 0,
-				form.reference ?? ''
-			);
+		if (form?.needsPayment && form?.authorizationUrl) {
+			redirecting = true;
+			setTimeout(() => {
+				window.location.href = form.authorizationUrl;
+			}, 1200);
 		}
 		if (form?.success) {
 			setTimeout(() => { showSuccess = true; }, 100);
 		}
 		if (form?.error) {
-			paying = false;
+			redirecting = false;
 		}
 	});
 </script>
@@ -93,61 +67,50 @@
 	{#if event.flyer_url}
 		<meta property="og:image" content={event.flyer_url} />
 	{/if}
-	<script src="https://js.paystack.co/v1/inline.js"></script>
 </svelte:head>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="event-page min-h-screen overflow-hidden" style="--theme: {themeColour}; --theme-light: {themeColour}18; --theme-medium: {themeColour}40;">
-	<!-- Animated background blobs -->
-	<div class="pointer-events-none fixed inset-0 overflow-hidden">
-		<div class="blob blob-1" style="background: {themeColour}12;"></div>
-		<div class="blob blob-2" style="background: {themeColour}0a;"></div>
-		<div class="blob blob-3" style="background: {themeColour}08;"></div>
+<div class="event-page min-h-screen overflow-hidden" style="--theme: {themeColour}; --theme-light: {themeColour}18; --theme-medium: {themeColour}40; background: linear-gradient(160deg, #0a0a0a 0%, #111111 30%, #0d0d0d 60%, #141414 100%);">
+	<!-- Animated gradient mesh background -->
+	<div class="gradient-mesh" aria-hidden="true">
+		<div class="mesh-orb mesh-orb-1" style="background: radial-gradient(circle, {themeColour}18 0%, transparent 70%);"></div>
+		<div class="mesh-orb mesh-orb-2" style="background: radial-gradient(circle, {themeColour}10 0%, transparent 70%);"></div>
+		<div class="mesh-orb mesh-orb-3" style="background: radial-gradient(circle, {themeColour}08 0%, transparent 70%);"></div>
+		<div class="mesh-orb mesh-orb-4" style="background: radial-gradient(circle, {themeColour}14 0%, transparent 70%);"></div>
+		<div class="mesh-orb mesh-orb-5" style="background: radial-gradient(circle, rgba(255,255,255,0.06) 0%, transparent 70%);"></div>
 	</div>
 
 	<!-- Header bar -->
-	<div class="event-header sticky top-0 z-50 backdrop-blur-md" style="background: {themeColour}f0; box-shadow: 0 4px 30px {themeColour}30;">
+	<div class="event-header sticky top-0 z-50 glass-header" style="--theme: {themeColour};">
 		<div class="mx-auto flex max-w-2xl items-center justify-between px-4 py-3">
 			<span class="text-sm font-bold tracking-wide text-white/95">Sophnex One</span>
-			<span class="rounded-full bg-white/15 px-3 py-1 text-xs font-medium text-white/80 backdrop-blur-sm">Register</span>
+			<span class="glass-badge rounded-full px-3 py-1 text-xs font-medium text-white/80">Register</span>
 		</div>
 	</div>
 
 	<div class="mx-auto max-w-2xl px-4 py-8">
-		{#if paying && !verifying}
-			<!-- ═══ Waiting for payment ═══ -->
-			<div class="flex flex-col items-center justify-center py-20">
-				<div class="relative">
-					<div class="h-16 w-16 animate-spin rounded-full border-4 border-gray-200" style="border-top-color: {themeColour};"></div>
-					<div class="absolute inset-0 flex items-center justify-center">
+		{#if redirecting}
+			<!-- Redirecting to Paystack -->
+			<div class="glass-card rounded-3xl p-8 text-center" style="border-color: {themeColour}15;">
+				<div class="redirect-spinner" style="--theme: {themeColour};">
+					<div class="spinner-ring"></div>
+					<div class="spinner-ring spinner-ring-2"></div>
+					<div class="spinner-icon">
 						<svg class="h-6 w-6" style="color: {themeColour};" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 							<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
 						</svg>
 					</div>
 				</div>
-				<p class="mt-6 text-lg font-semibold text-gray-900">Complete your payment</p>
-				<p class="mt-2 text-sm text-gray-500">A Paystack payment window has opened. Complete the payment to finish registration.</p>
-				<button type="button" onclick={() => { paying = false; }} class="mt-6 rounded-xl border border-gray-200 bg-white px-6 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-50 transition-colors">
-					Cancel
-				</button>
-			</div>
-		{:else if verifying}
-			<!-- ═══ Verifying payment ═══ -->
-			<div class="flex flex-col items-center justify-center py-20">
-				<div class="relative">
-					<div class="h-16 w-16 animate-spin rounded-full border-4 border-gray-200" style="border-top-color: #10b981;"></div>
-					<div class="absolute inset-0 flex items-center justify-center">
-						<svg class="h-6 w-6 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-							<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
-						</svg>
-					</div>
+				<p class="mt-6 text-lg font-bold text-white">Redirecting to payment</p>
+				<p class="mt-2 text-sm text-white/50 text-center max-w-xs mx-auto">You'll be redirected to Paystack's secure checkout page in a moment...</p>
+				<div class="mt-6 flex items-center justify-center gap-2 text-xs text-white/30">
+					<div class="h-1.5 w-1.5 rounded-full animate-pulse" style="background: {themeColour};"></div>
+					<span>Secure connection established</span>
 				</div>
-				<p class="mt-6 text-lg font-semibold text-gray-900">Verifying your payment</p>
-				<p class="mt-2 text-sm text-gray-500">Please wait while we confirm your payment...</p>
 			</div>
 		{:else if showSuccess && (form?.success || paidSuccess)}
-			<!-- ═══ Success state ═══ -->
-			<div class="success-card animate-success-in rounded-3xl border bg-white p-8 text-center" style="border-color: {themeColour}20; box-shadow: 0 20px 60px {themeColour}15;">
+			<!-- Success state -->
+			<div class="success-card glass-card animate-success-in rounded-3xl p-8 text-center" style="border-color: {themeColour}20;">
 				<!-- Confetti dots -->
 				<div class="pointer-events-none absolute inset-0 overflow-hidden rounded-3xl">
 					{#each Array(12) as _, i}
@@ -167,27 +130,27 @@
 						</svg>
 					</div>
 
-					<h2 class="text-2xl font-bold text-gray-900 animate-fade-up">Registration {form?.waitlisted ? 'Waitlisted' : 'Confirmed'}!</h2>
+					<h2 class="text-2xl font-bold text-white animate-fade-up">Registration {form?.waitlisted ? 'Waitlisted' : 'Confirmed'}!</h2>
 					{#if form?.waitlisted}
-						<p class="mt-2 text-sm text-gray-500 animate-fade-up-delay">You're on the waitlist. We'll notify you if a spot opens up.</p>
+						<p class="mt-2 text-sm text-white/50 animate-fade-up-delay">You're on the waitlist. We'll notify you if a spot opens up.</p>
 					{:else}
-						<p class="mt-2 text-sm text-gray-500 animate-fade-up-delay">A confirmation email has been sent to <strong class="text-gray-700">{form?.registration?.email ?? paidSuccess?.email ?? ''}</strong></p>
+						<p class="mt-2 text-sm text-white/50 animate-fade-up-delay">A confirmation email has been sent to <strong class="text-white/80">{form?.registration?.email ?? paidSuccess?.email ?? ''}</strong></p>
 					{/if}
 
-					<div class="mt-7 rounded-2xl p-5 animate-slide-up" style="background: {themeColour}08; border: 1px solid {themeColour}15;">
-						<p class="text-xs font-medium uppercase tracking-wider text-gray-400 mb-2">Your Check-in Code</p>
+					<div class="mt-7 glass-pill rounded-2xl p-5 animate-slide-up" style="border: 1px solid {themeColour}15;">
+						<p class="text-xs font-medium uppercase tracking-wider text-white/40 mb-2">Your Check-in Code</p>
 						<p class="text-3xl font-black font-mono tracking-[0.3em] animate-pulse-glow" style="color: {themeColour}; text-shadow: 0 0 20px {themeColour}30;">{form?.registration?.check_in_code ?? paidSuccess?.check_in_code ?? ''}</p>
-						<p class="mt-2 text-xs text-gray-400">Show this at the event entrance</p>
+						<p class="mt-2 text-xs text-white/40">Show this at the event entrance</p>
 					</div>
 
-					<div class="mt-6 rounded-2xl bg-gray-50 p-5 text-left animate-slide-up-delay">
-						<h3 class="text-sm font-bold text-gray-900">{event.title}</h3>
-						<p class="mt-1.5 text-xs text-gray-500">
+					<div class="mt-6 glass-pill rounded-2xl p-5 text-left animate-slide-up-delay">
+						<h3 class="text-sm font-bold text-white">{event.title}</h3>
+						<p class="mt-1.5 text-xs text-white/50">
 							{new Date(event.event_date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}
 							at {formatTime(event.event_time)}
 						</p>
 						{#if event.venue_name}
-							<p class="mt-1 text-xs text-gray-500">{event.venue_name}{event.venue_address ? `, ${event.venue_address}` : ''}</p>
+							<p class="mt-1 text-xs text-white/50">{event.venue_name}{event.venue_address ? `, ${event.venue_address}` : ''}</p>
 						{/if}
 					</div>
 				</div>
@@ -201,63 +164,62 @@
 				</div>
 			{/if}
 
-			<!-- ═══ Event info ═══ -->
+			<!-- Event info -->
 			<div class="mb-8 animate-fade-up">
-				<h1 class="text-3xl font-extrabold tracking-tight text-gray-900">{event.title}</h1>
-				<div class="mt-4 flex flex-wrap gap-3 text-sm text-gray-500">
-					<span class="info-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1.5" style="background: {themeColour}0a; color: {themeColour};">
+				<h1 class="text-3xl font-extrabold tracking-tight text-white">{event.title}</h1>
+				<div class="mt-4 flex flex-wrap gap-3 text-sm text-white/60">
+					<span class="glass-pill info-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1.5" style="color: {themeColour};">
 						<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
 						{new Date(event.event_date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
 					</span>
-					<span class="info-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1.5" style="background: {themeColour}0a; color: {themeColour};">
+					<span class="glass-pill info-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1.5" style="color: {themeColour};">
 						<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
 						{formatTime(event.event_time)}{event.event_end_time ? ` – ${formatTime(event.event_end_time)}` : ''}
 					</span>
 					{#if event.venue_name}
-						<span class="info-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1.5" style="background: {themeColour}0a; color: {themeColour};">
+						<span class="glass-pill info-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1.5" style="color: {themeColour};">
 							<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" /><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
 							{event.venue_name}
 						</span>
 					{/if}
 				</div>
 				{#if event.description}
-					<p class="mt-5 text-sm leading-relaxed text-gray-600 whitespace-pre-wrap">{event.description}</p>
+					<p class="mt-5 text-sm leading-relaxed text-white/50 whitespace-pre-wrap">{event.description}</p>
 				{/if}
 			</div>
 
 			<!-- ═══ Registration form ═══ -->
 			{#if form?.error}
-				<div class="mb-4 animate-shake rounded-2xl bg-red-50 px-5 py-3 text-sm font-medium text-red-600" style="border: 1px solid #fecaca;">
+				<div class="mb-4 animate-shake rounded-2xl px-5 py-3 text-sm font-medium text-red-400" style="border: 1px solid rgba(239, 68, 68, 0.3); background: rgba(239, 68, 68, 0.1);">
 					{form.error}
 				</div>
 			{/if}
 
 			{#if $page.url.searchParams.get('payment') === 'failed'}
-				<div class="mb-4 animate-shake rounded-2xl bg-amber-50 px-5 py-3 text-sm font-medium text-amber-700" style="border: 1px solid #fde68a;">
+				<div class="mb-4 animate-shake rounded-2xl px-5 py-3 text-sm font-medium text-amber-400" style="border: 1px solid rgba(245, 158, 11, 0.3); background: rgba(245, 158, 11, 0.1);">
 					Payment was not completed. You can try again below.
 				</div>
 			{/if}
 
-			<form
-				method="POST"
-				action="?/register"
-				use:enhance={() => {
-					submitting = true;
-					// Capture email before submission for Paystack
-					const emailInput = document.getElementById('email') as HTMLInputElement;
-					if (emailInput) pendingEmail = emailInput.value;
-					return async ({ update }) => {
-						await update();
-						submitting = false;
-					};
-				}}
-				class="form-card animate-slide-up rounded-3xl border bg-white p-7 space-y-6"
-				style="border-color: {themeColour}15; box-shadow: 0 8px 40px {themeColour}08;"
-			>
+		<form
+			method="POST"
+			action="?/register"
+	use:enhance={() => {
+		submitting = true;
+		const emailInput = document.getElementById('email') as HTMLInputElement;
+		if (emailInput) pendingEmail = emailInput.value;
+		return async ({ update }) => {
+			await update();
+			submitting = false;
+		};
+	}}
+			class="glass-card form-card animate-slide-up rounded-3xl p-7 space-y-6"
+			style="border-color: {themeColour}15;"
+		>
 				<div class="flex items-center justify-between">
-					<h2 class="text-xl font-bold text-gray-900">Register</h2>
+					<h2 class="text-xl font-bold text-white">Register</h2>
 					{#if isPaid}
-						<span class="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-700">
+						<span class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium text-amber-400" style="background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.2);">
 							<svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
 							Paid Event
 						</span>
@@ -266,15 +228,15 @@
 
 				<!-- Ticket selection -->
 				<div>
-					<label class="mb-3 block text-sm font-semibold text-gray-700">Select Ticket *</label>
+					<label class="mb-3 block text-sm font-semibold text-white/70">Select Ticket *</label>
 					<div class="space-y-3">
 						{#each ticketTypes as ticket, idx}
 							{@const remaining = getRemaining(ticket)}
 							{@const soldOut = isSoldOut(ticket)}
-							<label
-								class="ticket-card group relative flex items-center gap-4 rounded-2xl border-2 p-5 transition-all duration-300 cursor-pointer animate-stagger-{idx + 1} {soldOut ? 'opacity-40 cursor-not-allowed border-gray-200 bg-gray-50' : 'border-gray-200 bg-white hover:border-gray-300 hover:shadow-md'} {selectedTicket === ticket.id ? 'selected border-transparent bg-gray-50 shadow-lg scale-[1.01]' : ''}"
-								style={selectedTicket === ticket.id ? `border-color: ${themeColour}40; box-shadow: 0 8px 30px ${themeColour}15;` : ''}
-							>
+						<label
+							class="ticket-card glass-ticket group relative flex items-center gap-4 rounded-2xl border-2 p-5 transition-all duration-300 cursor-pointer animate-stagger-{idx + 1} {soldOut ? 'opacity-40 cursor-not-allowed border-gray-200/50' : 'border-white/30 hover:border-white/50 hover:shadow-md'} {selectedTicket === ticket.id ? 'selected border-transparent shadow-lg scale-[1.01]' : ''}"
+							style={selectedTicket === ticket.id ? `border-color: ${themeColour}40; box-shadow: 0 8px 30px ${themeColour}15;` : ''}
+						>
 								<input
 									type="radio"
 									name="ticket_type_id"
@@ -292,17 +254,17 @@
 								</div>
 								<div class="flex-1">
 									<div class="flex items-center justify-between">
-										<span class="text-sm font-bold text-gray-900">{ticket.name}</span>
+										<span class="text-sm font-bold text-white">{ticket.name}</span>
 										<span class="text-base font-black" style="color: {themeColour};">
 											{ticket.price > 0 ? `₦${ticket.price.toLocaleString()}` : 'Free'}
 										</span>
 									</div>
 									{#if soldOut}
-										<span class="mt-0.5 inline-flex items-center gap-1 text-xs font-semibold text-red-500">
+										<span class="mt-0.5 inline-flex items-center gap-1 text-xs font-semibold text-red-400">
 											<span class="h-1.5 w-1.5 rounded-full bg-red-400"></span> Sold out
 										</span>
 									{:else if remaining !== null}
-										<span class="mt-0.5 inline-flex items-center gap-1.5 text-xs {remaining <= 5 ? 'font-semibold text-amber-600' : 'text-gray-400'}">
+										<span class="mt-0.5 inline-flex items-center gap-1.5 text-xs {remaining <= 5 ? 'font-semibold text-amber-400' : 'text-white/40'}">
 											<span class="relative flex h-2 w-2">
 												{#if remaining <= 5}
 													<span class="absolute inline-flex h-full w-full animate-ping rounded-full opacity-75" style="background: {remaining <= 5 ? '#f59e0b' : themeColour};"></span>
@@ -312,7 +274,7 @@
 											{remaining} spot{remaining !== 1 ? 's' : ''} left
 										</span>
 									{:else}
-										<span class="mt-0.5 text-xs text-gray-400">Unlimited spots</span>
+										<span class="mt-0.5 text-xs text-white/40">Unlimited spots</span>
 									{/if}
 								</div>
 							</label>
@@ -323,31 +285,39 @@
 				<!-- Form fields -->
 				<div class="space-y-4">
 					<div class="form-field animate-stagger-4">
-						<label for="full_name" class="mb-1.5 block text-sm font-semibold text-gray-700">Full Name *</label>
-						<input id="full_name" name="full_name" type="text" required class="input-field w-full rounded-xl border-2 border-gray-200 bg-gray-50/50 px-4 py-3 text-sm text-gray-900 placeholder-gray-400 transition-all duration-300 focus:border-transparent focus:bg-white focus:outline-none focus:ring-2" style="--focus-ring: {themeColour}40;" placeholder="John Doe" />
+						<label for="full_name" class="mb-1.5 block text-sm font-semibold text-white/70">Full Name *</label>
+						<input id="full_name" name="full_name" type="text" required class="glass-input input-field w-full rounded-xl px-4 py-3 text-sm text-white placeholder-white/30 transition-all duration-300 focus:border-transparent focus:outline-none focus:ring-2" style="--focus-ring: {themeColour}40;" placeholder="John Doe" />
 					</div>
 
 					<div class="form-field animate-stagger-5">
-						<label for="email" class="mb-1.5 block text-sm font-semibold text-gray-700">Email *</label>
-						<input id="email" name="email" type="email" required class="input-field w-full rounded-xl border-2 border-gray-200 bg-gray-50/50 px-4 py-3 text-sm text-gray-900 placeholder-gray-400 transition-all duration-300 focus:border-transparent focus:bg-white focus:outline-none focus:ring-2" style="--focus-ring: {themeColour}40;" placeholder="you@example.com" />
+						<label for="email" class="mb-1.5 block text-sm font-semibold text-white/70">Email *</label>
+						<input id="email" name="email" type="email" required class="glass-input input-field w-full rounded-xl px-4 py-3 text-sm text-white placeholder-white/30 transition-all duration-300 focus:border-transparent focus:outline-none focus:ring-2" style="--focus-ring: {themeColour}40;" placeholder="you@example.com" />
 					</div>
 
 					<div class="form-field animate-stagger-6">
-						<label for="phone" class="mb-1.5 block text-sm font-semibold text-gray-700">Phone</label>
-						<input id="phone" name="phone" type="tel" class="input-field w-full rounded-xl border-2 border-gray-200 bg-gray-50/50 px-4 py-3 text-sm text-gray-900 placeholder-gray-400 transition-all duration-300 focus:border-transparent focus:bg-white focus:outline-none focus:ring-2" style="--focus-ring: {themeColour}40;" placeholder="+234..." />
+						<label for="phone" class="mb-1.5 block text-sm font-semibold text-white/70">Phone</label>
+						<input id="phone" name="phone" type="tel" class="glass-input input-field w-full rounded-xl px-4 py-3 text-sm text-white placeholder-white/30 transition-all duration-300 focus:border-transparent focus:outline-none focus:ring-2" style="--focus-ring: {themeColour}40;" placeholder="+234..." />
+					</div>
+
+					<div class="form-field animate-stagger-7">
+						<label for="discount_code" class="mb-1.5 block text-sm font-semibold text-white/70">Discount Code</label>
+						<input id="discount_code" name="discount_code" type="text" class="glass-input input-field w-full rounded-xl px-4 py-3 text-sm uppercase text-white placeholder-white/30 transition-all duration-300 focus:border-transparent focus:outline-none focus:ring-2" style="--focus-ring: {themeColour}40;" placeholder="Optional" />
+						{#if appliedPricing?.discountAmount > 0}
+							<p class="mt-1.5 text-xs text-emerald-400">Applied {appliedPricing.discountCode}: -₦{Number(appliedPricing.discountAmount).toLocaleString()} (pay ₦{Number(appliedPricing.finalAmount).toLocaleString()})</p>
+						{/if}
 					</div>
 				</div>
 
 				<!-- Custom fields -->
 				{#each event.custom_fields ?? [] as cf, i}
 					<div class="form-field animate-stagger-{Math.min(7 + i, 9)}">
-						<label for="cf_{cf.id}" class="mb-1.5 block text-sm font-semibold text-gray-700">
+						<label for="cf_{cf.id}" class="mb-1.5 block text-sm font-semibold text-white/70">
 							{cf.label}{cf.required ? ' *' : ''}
 						</label>
 						{#if cf.field_type === 'textarea'}
-							<textarea id="cf_{cf.id}" name="cf_{cf.label}" required={cf.required} rows="3" class="input-field w-full rounded-xl border-2 border-gray-200 bg-gray-50/50 px-4 py-3 text-sm text-gray-900 placeholder-gray-400 transition-all duration-300 focus:border-transparent focus:bg-white focus:outline-none focus:ring-2" style="--focus-ring: {themeColour}40;"></textarea>
+							<textarea id="cf_{cf.id}" name="cf_{cf.label}" required={cf.required} rows="3" class="glass-input input-field w-full rounded-xl px-4 py-3 text-sm text-white placeholder-white/30 transition-all duration-300 focus:border-transparent focus:outline-none focus:ring-2" style="--focus-ring: {themeColour}40;"></textarea>
 						{:else if cf.field_type === 'select'}
-							<select id="cf_{cf.id}" name="cf_{cf.label}" required={cf.required} class="input-field w-full rounded-xl border-2 border-gray-200 bg-gray-50/50 px-4 py-3 text-sm text-gray-900 transition-all duration-300 focus:border-transparent focus:bg-white focus:outline-none focus:ring-2" style="--focus-ring: {themeColour}40;">
+							<select id="cf_{cf.id}" name="cf_{cf.label}" required={cf.required} class="glass-input input-field w-full rounded-xl px-4 py-3 text-sm text-white transition-all duration-300 focus:border-transparent focus:outline-none focus:ring-2" style="--focus-ring: {themeColour}40;">
 								<option value="">Select...</option>
 								{#each (cf.options ?? []) as opt}
 									<option value={opt}>{opt}</option>
@@ -356,21 +326,21 @@
 						{:else if cf.field_type === 'checkbox'}
 							<label class="flex items-center gap-3 cursor-pointer group">
 								<input type="checkbox" id="cf_{cf.id}" name="cf_{cf.label}" class="h-5 w-5 rounded border-gray-300 transition-all duration-200" style="accent-color: {themeColour};" />
-								<span class="text-sm text-gray-600 group-hover:text-gray-900 transition-colors">{cf.label}</span>
+								<span class="text-sm text-white/60 group-hover:text-white/80 transition-colors">{cf.label}</span>
 							</label>
 						{:else}
-							<input id="cf_{cf.id}" name="cf_{cf.label}" type={cf.field_type === 'phone' ? 'tel' : cf.field_type} required={cf.required} class="input-field w-full rounded-xl border-2 border-gray-200 bg-gray-50/50 px-4 py-3 text-sm text-gray-900 placeholder-gray-400 transition-all duration-300 focus:border-transparent focus:bg-white focus:outline-none focus:ring-2" style="--focus-ring: {themeColour}40;" placeholder={cf.label} />
+							<input id="cf_{cf.id}" name="cf_{cf.label}" type={cf.field_type === 'phone' ? 'tel' : cf.field_type} required={cf.required} class="glass-input input-field w-full rounded-xl px-4 py-3 text-sm text-white placeholder-white/30 transition-all duration-300 focus:border-transparent focus:outline-none focus:ring-2" style="--focus-ring: {themeColour}40;" placeholder={cf.label} />
 						{/if}
 					</div>
 				{/each}
 
-				<!-- Submit button -->
+					<!-- Submit button -->
 				<div class="pt-2">
 					<button
 						type="submit"
 						disabled={submitting || (ticketTypes.length > 0 && !selectedTicket)}
 						class="submit-btn relative w-full overflow-hidden rounded-2xl py-4 text-sm font-bold text-white transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed hover:shadow-xl hover:scale-[1.02] active:scale-[0.98]"
-						style="background: linear-gradient(135deg, {themeColour} 0%, {themeColour}dd 100%); box-shadow: 0 8px 30px {themeColour}40;"
+						style="background: linear-gradient(135deg, {themeColour} 0%, {themeColour}cc 50%, {themeColour}ee 100%); box-shadow: 0 8px 32px {themeColour}50, inset 0 1px 0 rgba(255,255,255,0.15);"
 					>
 						<div class="btn-shimmer"></div>
 						<span class="relative z-10">
@@ -393,13 +363,13 @@
 					</button>
 				</div>
 
-				<p class="text-center text-xs text-gray-400">
+				<p class="text-center text-xs text-white/30">
 					By registering you agree to the event terms. A confirmation email will be sent to your inbox.
 				</p>
 			</form>
 
 			<!-- Footer -->
-			<p class="mt-10 text-center text-xs text-gray-400 animate-fade-in-delay">
+			<p class="mt-10 text-center text-xs text-white/30 animate-fade-in-delay">
 				Powered by <strong style="color: {themeColour};">Sophnex One</strong>
 			</p>
 		{/if}
@@ -407,21 +377,152 @@
 </div>
 
 <style>
-	/* ═══ Background blobs ═══ */
-	.blob {
+	/* ═══ Liquid Glass Utilities ═══ */
+	.glass-card {
+		background: rgba(255, 255, 255, 0.06);
+		backdrop-filter: blur(24px) saturate(180%);
+		-webkit-backdrop-filter: blur(24px) saturate(180%);
+		border: 1px solid rgba(255, 255, 255, 0.08);
+		box-shadow:
+			0 8px 32px rgba(0, 0, 0, 0.3),
+			inset 0 1px 0 rgba(255, 255, 255, 0.1),
+			inset 0 -1px 0 rgba(255, 255, 255, 0.02);
+	}
+
+	.glass-pill {
+		background: rgba(255, 255, 255, 0.05);
+		backdrop-filter: blur(16px) saturate(160%);
+		-webkit-backdrop-filter: blur(16px) saturate(160%);
+		border: 1px solid rgba(255, 255, 255, 0.07);
+		box-shadow:
+			0 2px 8px rgba(0, 0, 0, 0.2),
+			inset 0 1px 0 rgba(255, 255, 255, 0.08);
+	}
+
+	.glass-ticket {
+		background: rgba(255, 255, 255, 0.05);
+		backdrop-filter: blur(20px) saturate(170%);
+		-webkit-backdrop-filter: blur(20px) saturate(170%);
+		box-shadow:
+			0 4px 16px rgba(0, 0, 0, 0.2),
+			inset 0 1px 0 rgba(255, 255, 255, 0.08),
+			inset 0 -1px 0 rgba(255, 255, 255, 0.02);
+	}
+	.glass-ticket:hover {
+		background: rgba(255, 255, 255, 0.08);
+	}
+
+	.glass-input {
+		background: rgba(255, 255, 255, 0.06);
+		backdrop-filter: blur(12px);
+		-webkit-backdrop-filter: blur(12px);
+		border: 1.5px solid rgba(255, 255, 255, 0.1);
+		box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.2);
+	}
+	.glass-input:hover:not(:focus) {
+		border-color: rgba(255, 255, 255, 0.18);
+		background: rgba(255, 255, 255, 0.08);
+	}
+	.glass-input:focus {
+		background: rgba(255, 255, 255, 0.1);
+		border-color: transparent;
+	}
+
+	.glass-header {
+		background: rgba(10, 10, 10, 0.7);
+		backdrop-filter: blur(24px) saturate(200%);
+		-webkit-backdrop-filter: blur(24px) saturate(200%);
+		border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+		box-shadow: 0 4px 30px rgba(0, 0, 0, 0.4);
+	}
+
+	.glass-badge {
+		background: rgba(255, 255, 255, 0.1);
+		backdrop-filter: blur(8px);
+		-webkit-backdrop-filter: blur(8px);
+		border: 1px solid rgba(255, 255, 255, 0.12);
+	}
+
+	/* ═══ Gradient Mesh Background ═══ */
+	.gradient-mesh {
+		position: fixed;
+		inset: 0;
+		overflow: hidden;
+		z-index: 0;
+		pointer-events: none;
+	}
+
+	.mesh-orb {
 		position: absolute;
 		border-radius: 50%;
 		filter: blur(80px);
-		animation: blobFloat 20s ease-in-out infinite;
+		will-change: transform;
 	}
-	.blob-1 { width: 500px; height: 500px; top: -10%; right: -10%; animation-delay: 0s; }
-	.blob-2 { width: 400px; height: 400px; bottom: 10%; left: -15%; animation-delay: -7s; }
-	.blob-3 { width: 300px; height: 300px; top: 40%; right: 20%; animation-delay: -14s; }
 
-	@keyframes blobFloat {
+	.mesh-orb-1 {
+		width: 600px;
+		height: 600px;
+		top: -15%;
+		right: -10%;
+		animation: meshDrift1 22s ease-in-out infinite;
+	}
+
+	.mesh-orb-2 {
+		width: 500px;
+		height: 500px;
+		bottom: 5%;
+		left: -15%;
+		animation: meshDrift2 28s ease-in-out infinite;
+	}
+
+	.mesh-orb-3 {
+		width: 350px;
+		height: 350px;
+		top: 35%;
+		right: 15%;
+		animation: meshDrift3 25s ease-in-out infinite;
+	}
+
+	.mesh-orb-4 {
+		width: 400px;
+		height: 400px;
+		top: -5%;
+		left: 20%;
+		animation: meshDrift4 30s ease-in-out infinite;
+	}
+
+	.mesh-orb-5 {
+		width: 300px;
+		height: 300px;
+		bottom: 20%;
+		right: 30%;
+		animation: meshDrift5 20s ease-in-out infinite;
+	}
+
+	@keyframes meshDrift1 {
 		0%, 100% { transform: translate(0, 0) scale(1); }
-		33% { transform: translate(30px, -30px) scale(1.05); }
-		66% { transform: translate(-20px, 20px) scale(0.95); }
+		25% { transform: translate(-40px, 30px) scale(1.08); }
+		50% { transform: translate(20px, -20px) scale(0.95); }
+		75% { transform: translate(-15px, -35px) scale(1.03); }
+	}
+	@keyframes meshDrift2 {
+		0%, 100% { transform: translate(0, 0) scale(1); }
+		33% { transform: translate(35px, -25px) scale(1.06); }
+		66% { transform: translate(-25px, 30px) scale(0.94); }
+	}
+	@keyframes meshDrift3 {
+		0%, 100% { transform: translate(0, 0) scale(1); }
+		50% { transform: translate(-30px, 25px) scale(1.1); }
+	}
+	@keyframes meshDrift4 {
+		0%, 100% { transform: translate(0, 0) scale(1); }
+		40% { transform: translate(25px, 20px) scale(0.92); }
+		80% { transform: translate(-20px, -15px) scale(1.05); }
+	}
+	@keyframes meshDrift5 {
+		0%, 100% { transform: translate(0, 0) scale(1); }
+		30% { transform: translate(-15px, -25px) scale(1.07); }
+		70% { transform: translate(20px, 15px) scale(0.96); }
 	}
 
 	/* ═══ Flyer ═══ */
@@ -441,37 +542,48 @@
 		position: absolute;
 		inset: 0;
 		border-radius: 1.5rem;
-		background: linear-gradient(135deg, rgba(255,255,255,0.15) 0%, transparent 50%, rgba(255,255,255,0.05) 100%);
+		background: linear-gradient(135deg, rgba(255,255,255,0.1) 0%, transparent 40%, rgba(255,255,255,0.04) 100%);
 		pointer-events: none;
 	}
 
 	/* ═══ Info pills ═══ */
 	.info-pill {
-		transition: transform 0.2s ease, box-shadow 0.2s ease;
+		transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
 	}
 	.info-pill:hover {
 		transform: translateY(-1px);
-		box-shadow: 0 4px 12px rgba(0,0,0,0.06);
+		box-shadow: 0 4px 16px rgba(0,0,0,0.3);
+		background: rgba(255, 255, 255, 0.1);
 	}
 
 	/* ═══ Ticket card ═══ */
 	.ticket-card.selected {
 		transform: translateY(-2px);
 	}
+	.ticket-card.selected::before {
+		content: '';
+		position: absolute;
+		inset: -1px;
+		border-radius: inherit;
+		padding: 2px;
+		background: linear-gradient(135deg, var(--theme) 0%, var(--theme-medium, rgba(0,0,0,0.1)) 100%);
+		-webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+		mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+		-webkit-mask-composite: xor;
+		mask-composite: exclude;
+		pointer-events: none;
+	}
 
 	/* ═══ Input focus ═══ */
 	.input-field:focus {
 		box-shadow: 0 0 0 3px var(--focus-ring, rgba(0,0,0,0.08));
-	}
-	.input-field:hover:not(:focus) {
-		border-color: #d1d5db;
 	}
 
 	/* ═══ Submit button shimmer ═══ */
 	.btn-shimmer {
 		position: absolute;
 		inset: 0;
-		background: linear-gradient(105deg, transparent 40%, rgba(255,255,255,0.2) 45%, rgba(255,255,255,0.3) 50%, rgba(255,255,255,0.2) 55%, transparent 60%);
+		background: linear-gradient(105deg, transparent 40%, rgba(255,255,255,0.15) 45%, rgba(255,255,255,0.25) 50%, rgba(255,255,255,0.15) 55%, transparent 60%);
 		background-size: 250% 100%;
 		animation: shimmer 3s ease-in-out infinite;
 	}
@@ -481,6 +593,38 @@
 	}
 	.submit-btn:hover .btn-shimmer {
 		animation-duration: 1.5s;
+	}
+
+	/* ═══ Redirect spinner ═══ */
+	.redirect-spinner {
+		position: relative;
+		width: 80px;
+		height: 80px;
+	}
+	.spinner-ring {
+		position: absolute;
+		inset: 0;
+		border-radius: 50%;
+		border: 3px solid transparent;
+		border-top-color: var(--theme);
+		animation: spinRing 1.2s linear infinite;
+	}
+	.spinner-ring-2 {
+		inset: 6px;
+		border-top-color: transparent;
+		border-right-color: var(--theme);
+		animation-direction: reverse;
+		animation-duration: 1.8s;
+	}
+	.spinner-icon {
+		position: absolute;
+		inset: 0;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+	}
+	@keyframes spinRing {
+		to { transform: rotate(360deg); }
 	}
 
 	/* ═══ Animations ═══ */

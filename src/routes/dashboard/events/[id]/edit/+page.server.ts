@@ -4,6 +4,20 @@ import { createAdminClient } from '$lib/supabase/server';
 import { uploadFlyer, getEventWithDetails, resolveFlyerUrl } from '$lib/events/db';
 import { error } from '@sveltejs/kit';
 
+function parseOptionalInt(value: FormDataEntryValue | null): number | null {
+	if (!value) return null;
+	const parsed = Number.parseInt(String(value), 10);
+	return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+function parseOptionalDateTime(value: FormDataEntryValue | null): string | null {
+	if (!value) return null;
+	const raw = String(value).trim();
+	if (!raw) return null;
+	const parsed = new Date(raw);
+	return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+}
+
 export const load: PageServerLoad = async ({ params }) => {
 	const supabase = createAdminClient();
 	try {
@@ -155,6 +169,81 @@ export const actions: Actions = {
 		for (const oldId of existingFieldIds) {
 			if (!submittedFieldIds.has(oldId)) {
 				await supabase.from('event_custom_fields').delete().eq('id', oldId);
+			}
+		}
+
+		// ── Sync discount codes: update existing, insert new, delete removed ──
+		const { data: existingDiscounts } = await supabase.from('event_discount_codes').select('id').eq('event_id', eventId);
+		const existingDiscountIds = new Set((existingDiscounts ?? []).map((d: { id: string }) => d.id));
+		const submittedDiscountIds = new Set<string>();
+
+		const currentTicketIds = [...submittedIds];
+		const discountIds = formData.getAll('discount_id');
+		const discountCodes = formData.getAll('discount_code');
+		const discountTypes = formData.getAll('discount_type');
+		const discountValues = formData.getAll('discount_value');
+		const discountMaxUses = formData.getAll('discount_max_uses');
+		const discountPerEmailLimits = formData.getAll('discount_per_email_limit');
+		const discountStartsAt = formData.getAll('discount_starts_at');
+		const discountEndsAt = formData.getAll('discount_ends_at');
+		const discountDescriptions = formData.getAll('discount_description');
+
+		for (let i = 0; i < discountCodes.length; i++) {
+			const codeRaw = String(discountCodes[i] ?? '').trim();
+			if (!codeRaw) continue;
+
+			const value = Number.parseFloat(String(discountValues[i] ?? ''));
+			if (!Number.isFinite(value) || value <= 0) {
+				return fail(400, { error: `Discount value for code ${codeRaw} must be greater than 0` });
+			}
+
+			const type = String(discountTypes[i] ?? 'percentage') === 'fixed' ? 'fixed' : 'percentage';
+			const maxUses = parseOptionalInt(discountMaxUses[i] ?? null);
+			const perEmailLimit = parseOptionalInt(discountPerEmailLimits[i] ?? null);
+			const startsAt = parseOptionalDateTime(discountStartsAt[i] ?? null);
+			const endsAt = parseOptionalDateTime(discountEndsAt[i] ?? null);
+			if (startsAt && endsAt && new Date(endsAt).getTime() <= new Date(startsAt).getTime()) {
+				return fail(400, { error: `End date for code ${codeRaw} must be after start date` });
+			}
+
+			const rowId = String(discountIds[i] ?? '');
+			const applicableTicketIds = formData
+				.getAll(`discount_tickets_${i}`)
+				.map((id) => String(id))
+				.filter((id) => currentTicketIds.includes(id));
+
+			const payload = {
+				code: codeRaw.toUpperCase(),
+				description: String(discountDescriptions[i] ?? '').trim() || null,
+				discount_type: type,
+				discount_value: Number(value.toFixed(2)),
+				max_uses: maxUses,
+				per_email_limit: perEmailLimit,
+				starts_at: startsAt,
+				ends_at: endsAt,
+				active: formData.get(`discount_active_${i}`) === 'on',
+				applicable_ticket_type_ids: applicableTicketIds.length > 0 ? applicableTicketIds : null,
+				updated_at: new Date().toISOString()
+			};
+
+			if (rowId && existingDiscountIds.has(rowId)) {
+				submittedDiscountIds.add(rowId);
+				await supabase.from('event_discount_codes').update(payload).eq('id', rowId);
+			} else {
+				const { data: inserted, error: insertDiscountError } = await supabase
+					.from('event_discount_codes')
+					.insert({ event_id: eventId, ...payload })
+					.select('id')
+					.single();
+
+				if (insertDiscountError) return fail(400, { error: insertDiscountError.message });
+				if (inserted) submittedDiscountIds.add(inserted.id);
+			}
+		}
+
+		for (const oldId of existingDiscountIds) {
+			if (!submittedDiscountIds.has(oldId)) {
+				await supabase.from('event_discount_codes').delete().eq('id', oldId);
 			}
 		}
 
