@@ -302,9 +302,6 @@
 					<div class="form-field animate-stagger-7">
 						<label for="discount_code" class="mb-1.5 block text-sm font-semibold text-white/70">Discount Code</label>
 						<input id="discount_code" name="discount_code" type="text" class="glass-input input-field w-full rounded-xl px-4 py-3 text-sm uppercase text-white placeholder-white/30 transition-all duration-300 focus:border-transparent focus:outline-none focus:ring-2" style="--focus-ring: {themeColour}40;" placeholder="Optional" />
-						{#if appliedPricing?.discountAmount > 0}
-							<p class="mt-1.5 text-xs text-emerald-400">Applied {appliedPricing.discountCode}: -₦{Number(appliedPricing.discountAmount).toLocaleString()} (pay ₦{Number(appliedPricing.finalAmount).toLocaleString()})</p>
-						{/if}
 					</div>
 				</div>
 
@@ -333,6 +330,40 @@
 						{/if}
 					</div>
 				{/each}
+
+				<!-- Pricing summary -->
+				{#if selectedTicketObj}
+					<div class="glass-pill rounded-2xl p-4 space-y-3 animate-slide-up">
+						<div class="flex items-center justify-between text-sm">
+							<span class="text-white/60">{selectedTicketObj.name}</span>
+							<span class="font-semibold text-white">
+								{selectedTicketObj.price > 0 ? `₦${selectedTicketObj.price.toLocaleString()}` : 'Free'}
+							</span>
+						</div>
+						{#if appliedPricing?.discountAmount > 0}
+							<div class="flex items-center justify-between text-sm">
+								<span class="text-emerald-400 flex items-center gap-1.5">
+									<svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A2 2 0 013 12V7a4 4 0 014-4z" /></svg>
+									{appliedPricing.discountCode}
+								</span>
+								<span class="font-semibold text-emerald-400">-₦{Number(appliedPricing.discountAmount).toLocaleString()}</span>
+							</div>
+							<div class="border-t border-white/10 pt-3 flex items-center justify-between">
+								<span class="text-sm font-bold text-white">Total</span>
+								<span class="text-lg font-black" style="color: {themeColour};">
+									₦{Number(appliedPricing.finalAmount).toLocaleString()}
+								</span>
+							</div>
+						{:else if selectedTicketObj.price > 0}
+							<div class="border-t border-white/10 pt-3 flex items-center justify-between">
+								<span class="text-sm font-bold text-white">Total</span>
+								<span class="text-lg font-black" style="color: {themeColour};">
+									₦{selectedTicketObj.price.toLocaleString()}
+								</span>
+							</div>
+						{/if}
+					</div>
+				{/if}
 
 					<!-- Submit button -->
 				<div class="pt-2">
