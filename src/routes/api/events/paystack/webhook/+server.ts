@@ -130,6 +130,7 @@ export const POST: RequestHandler = async ({ request }) => {
 				eventTitle: eventData.title,
 				eventDate: eventData.event_date,
 				eventTime: eventData.event_time,
+				eventEndTime: eventData.event_end_time,
 				venueName: eventData.venue_name ?? null,
 				venueAddress: eventData.venue_address ?? null,
 				ticketTypeName: ticketType?.name ?? 'General',

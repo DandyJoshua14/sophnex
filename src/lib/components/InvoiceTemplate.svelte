@@ -36,13 +36,7 @@
 	<!-- Header: logo -->
 	<header class="mb-8 flex flex-col gap-6 border-b border-slate-200 pb-6 sm:flex-row sm:items-start sm:justify-between">
 		<div class="flex items-center gap-3">
-			<img
-				src="/logo.png"
-				alt="Sophnex Solutions Limited"
-				class="h-14 w-auto object-contain print:h-12"
-				width="180"
-				height="56"
-			/>
+			<span class="text-2xl font-extrabold tracking-tight text-slate-900">Biz<span class="text-indigo-600">One</span></span>
 			<span class="text-sm font-medium text-slate-600">Invoice</span>
 		</div>
 		{#if invoiceId || status}

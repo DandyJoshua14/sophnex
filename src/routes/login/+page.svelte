@@ -11,6 +11,7 @@
 
 	$effect(() => {
 		if (data?.error === 'no-access') message = { type: 'error', text: 'You do not have access to this system.' };
+		else if (data?.error) message = { type: 'error', text: data.error };
 	});
 
 	async function handleSubmit(e: SubmitEvent) {
@@ -30,17 +31,14 @@
 </script>
 
 <svelte:head>
-	<title>Log in – Sophnex Solutions</title>
+	<title>Log in – BizOne</title>
 </svelte:head>
 
 <div class="flex min-h-screen items-center justify-center bg-[var(--surface)] p-4">
 	<div class="w-full max-w-md">
 		<div class="rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] p-8 shadow-[var(--shadow-lg)]">
-			<div class="mb-8 flex justify-center">
-				<img src="/logo.png" alt="Sophnex Solutions" class="h-12 w-auto object-contain" width="180" height="48" />
-			</div>
 			<h1 class="text-center text-xl font-semibold text-[var(--text-primary)]">Sign in</h1>
-			<p class="mt-1 text-center text-sm text-[var(--text-muted)]">Internal operations dashboard</p>
+			<p class="mt-1 text-center text-sm text-[var(--text-muted)]">Welcome back</p>
 
 			<form onsubmit={handleSubmit} class="mt-6 space-y-4">
 				<div>
@@ -101,6 +99,11 @@
 					{loading ? 'Signing in…' : 'Sign in'}
 				</button>
 			</form>
+
+			<p class="mt-4 text-center text-sm text-[var(--text-muted)]">
+				No account yet?
+				<a href="/signup" class="font-medium text-[var(--brand)] hover:underline">Sign up</a>
+			</p>
 		</div>
 	</div>
 </div>

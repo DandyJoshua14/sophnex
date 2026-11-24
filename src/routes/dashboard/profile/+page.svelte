@@ -1,0 +1,76 @@
+<script lang="ts">
+	import { enhance } from '$app/forms';
+
+	let { data, form } = $props();
+	let canManage = $derived(data.orgRole === 'owner' || data.orgRole === 'admin');
+</script>
+
+<svelte:head>
+	<title>Profile – Dashboard</title>
+</svelte:head>
+
+<div class="mx-auto max-w-3xl">
+	<h1 class="mb-6 text-2xl font-bold text-[var(--text-primary)]">Profile</h1>
+
+	{#if form?.error}
+		<div class="mb-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{form.error}</div>
+	{/if}
+	{#if form?.success}
+		<div class="mb-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{form.success}</div>
+	{/if}
+
+	<div class="mb-6 rounded-2xl border border-[var(--border)] bg-white p-6">
+		<h2 class="mb-1 text-sm font-semibold text-[var(--text-primary)]">My profile</h2>
+		<p class="mb-4 text-xs text-[var(--text-muted)]">Signed in as {data.email}</p>
+		<form method="POST" action="?/updateProfile" use:enhance class="flex flex-col gap-3 sm:flex-row">
+			<input
+				name="full_name"
+				required
+				value={data.profile?.full_name ?? ''}
+				placeholder="Full name"
+				class="flex-1 rounded-xl border border-[var(--border)] bg-white px-3 py-2.5 text-sm text-[var(--text-primary)]"
+			/>
+			<button type="submit" class="rounded-xl bg-[var(--brand)] px-4 py-2.5 text-sm font-semibold text-white hover:opacity-95">Save</button>
+		</form>
+	</div>
+
+	<div class="rounded-2xl border border-[var(--border)] bg-white p-6">
+		<h2 class="mb-1 text-sm font-semibold text-[var(--text-primary)]">Organisation profile</h2>
+		<p class="mb-4 text-xs text-[var(--text-muted)]">
+			{#if canManage}Owners and admins can edit this.{:else}Only owners and admins can edit this.{/if}
+		</p>
+		{#if data.org}
+			<div class="mb-4 flex items-center gap-3">
+				{#if data.org.logo_url}
+					<img src={data.org.logo_url} alt="Organisation logo" class="h-12 w-12 rounded-xl object-cover" />
+				{:else}
+					<div class="flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--brand-muted)] text-lg font-bold text-[var(--brand)]">
+						{(data.org.name || 'O').slice(0, 1).toUpperCase()}
+					</div>
+				{/if}
+				<div>
+					<p class="text-sm font-semibold text-[var(--text-primary)]">{data.org.name}</p>
+					<p class="text-xs text-[var(--text-muted)]">/{data.org.slug}</p>
+				</div>
+			</div>
+			{#if canManage}
+				<form method="POST" action="?/updateOrg" use:enhance class="flex flex-col gap-3 sm:flex-row">
+					<input
+						name="name"
+						required
+						value={data.org.name}
+						placeholder="Organisation name"
+						class="flex-1 rounded-xl border border-[var(--border)] bg-white px-3 py-2.5 text-sm text-[var(--text-primary)]"
+					/>
+					<button type="submit" class="rounded-xl bg-[var(--brand)] px-4 py-2.5 text-sm font-semibold text-white hover:opacity-95">Save</button>
+				</form>
+				<form method="POST" action="?/uploadLogo" use:enhance enctype="multipart/form-data" class="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center">
+					<input name="logo" type="file" accept="image/*" class="flex-1 text-sm text-[var(--text-secondary)]" />
+					<button type="submit" class="rounded-xl border border-[var(--border)] px-4 py-2.5 text-sm font-medium text-[var(--text-secondary)] hover:bg-[var(--surface)]">Upload logo</button>
+				</form>
+			{/if}
+		{:else}
+			<p class="text-sm text-[var(--text-muted)]">No organisation linked yet.</p>
+		{/if}
+	</div>
+</div>

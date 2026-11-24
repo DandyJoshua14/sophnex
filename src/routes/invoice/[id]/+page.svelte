@@ -5,7 +5,7 @@
 </script>
 
 <svelte:head>
-	<title>{data.invoice ? `Invoice ${data.invoice.id}` : 'Invoice not found'} – Sophnex Solutions</title>
+	<title>{data.invoice ? `Invoice ${data.invoice.id}` : 'Invoice not found'} – BizOne</title>
 </svelte:head>
 
 {#if data.notFound || !data.invoice}

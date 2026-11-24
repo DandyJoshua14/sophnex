@@ -1,4 +1,4 @@
--- Sophnex Dashboard: tables for payments, projects, staff.
+-- BizOne Dashboard: tables for payments, projects, staff.
 -- Run in Supabase SQL Editor. Table "invoices" already exists.
 
 -- Payments (run when invoice is marked paid or manual entry)

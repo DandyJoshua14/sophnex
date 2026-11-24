@@ -1,0 +1,93 @@
+<!doctype html>
+<!--
+  BizOne — "Confirm signup" email template for Supabase Auth.
+
+  HOW TO INSTALL
+  1. Supabase Dashboard → Authentication → Email Templates → "Confirm signup".
+  2. Keep the Subject as:  Confirm Your Signup
+  3. Replace the Message (body) with everything between the BODY markers below
+     (i.e. copy from <!DOCTYPE html> to </html> — do NOT include this comment).
+  4. Authentication → URL Configuration → set Site URL to your app URL
+     (e.g. https://app.your-domain.com) and add it to Redirect URLs.
+
+  TEMPLATE VARIABLES (filled in automatically by Supabase — do not touch):
+    {{ .ConfirmationURL }}  — the verification link (lands on /auth/confirm)
+    {{ .Email }}            — the address that just signed up
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Verify your BizOne account</title>
+</head>
+<body style="margin:0;padding:0;background:#f0f2f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;">
+  <table cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f0f2f5;">
+    <tr><td align="center" style="padding:32px 16px;">
+      <table cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:520px;background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,0.06);">
+
+        <!-- Header -->
+        <tr>
+          <td style="background:linear-gradient(135deg,#090138 0%,#5a35ef 100%);padding:36px 32px;text-align:center;">
+            <div style="width:48px;height:48px;border-radius:12px;background:rgba(255,255,255,0.16);display:inline-block;line-height:48px;margin-bottom:12px;">
+              <span style="font-size:22px;color:#ffffff;font-weight:700;">S</span>
+            </div>
+            <h1 style="margin:0;color:#ffffff;font-size:22px;font-weight:700;letter-spacing:-0.5px;">BizOne</h1>
+            <p style="margin:8px 0 0;color:rgba(255,255,255,0.8);font-size:13px;">Business operations · Payment orchestration</p>
+          </td>
+        </tr>
+
+        <!-- Body -->
+        <tr>
+          <td style="padding:32px;">
+            <h2 style="margin:0 0 8px;color:#1a1a2e;font-size:20px;font-weight:700;">Verify your email address</h2>
+            <p style="margin:0 0 8px;color:#333;font-size:14px;line-height:1.6;">Hi there,</p>
+            <p style="margin:0 0 24px;color:#666;font-size:14px;line-height:1.6;">
+              Thanks for creating a BizOne account for <strong style="color:#333;">{{ .Email }}</strong>.
+              Click the button below to verify your email. Once verified you can sign in and create your organisation.
+            </p>
+
+            <!-- CTA -->
+            <table cellpadding="0" cellspacing="0" border="0" width="100%">
+              <tr>
+                <td align="center" style="padding:4px 0 20px;">
+                  <a href="{{ .ConfirmationURL }}" style="display:inline-block;text-decoration:none;background:linear-gradient(135deg,#6d4aff 0%,#5a35ef 100%);color:#ffffff;font-size:15px;font-weight:700;padding:14px 40px;border-radius:12px;">
+                    Verify email address
+                  </a>
+                </td>
+              </tr>
+            </table>
+
+            <p style="margin:0 0 4px;color:#999;font-size:12px;text-align:center;">Button not working? Paste this link into your browser:</p>
+            <p style="margin:0 0 24px;color:#6d4aff;font-size:12px;text-align:center;word-break:break-all;">
+              <a href="{{ .ConfirmationURL }}" style="color:#6d4aff;">{{ .ConfirmationURL }}</a>
+            </p>
+
+            <!-- What happens next -->
+            <table cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f8f9fb;border-radius:12px;margin-bottom:8px;">
+              <tr>
+                <td style="padding:18px 20px;">
+                  <p style="margin:0 0 10px;color:#1a1a2e;font-size:13px;font-weight:700;">What happens next</p>
+                  <p style="margin:0 0 6px;color:#555;font-size:13px;">✓ Verify your email with the button above</p>
+                  <p style="margin:0 0 6px;color:#555;font-size:13px;">✓ Sign in to your BizOne account</p>
+                  <p style="margin:0;color:#555;font-size:13px;">✓ Create your organisation and invite your team</p>
+                </td>
+              </tr>
+            </table>
+
+            <p style="margin:16px 0 0;color:#aaa;font-size:12px;text-align:center;">This link expires in 24 hours. If you didn't create this account, you can safely ignore this email.</p>
+
+            <table cellpadding="0" cellspacing="0" border="0" width="100%">
+              <tr>
+                <td style="border-top:1px solid #eee;padding-top:20px;margin-top:20px;text-align:center;">
+                  <p style="margin:0;color:#ccc;font-size:11px;">&copy; BizOne</p>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>

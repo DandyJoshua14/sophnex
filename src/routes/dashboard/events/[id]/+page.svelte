@@ -8,7 +8,7 @@
 	let checkinLoading = $state(false);
 	let reminderLoading = $state(false);
 	let copied = $state(false);
-	let activeTab = $state<'overview' | 'registrations' | 'checkin'>('overview');
+	let activeTab = $state<'overview' | 'metrics' | 'registrations' | 'checkin'>('overview');
 
 	// Modal state
 	let showModal = $state(false);
@@ -39,6 +39,127 @@
 			? [...discountSummary].sort((a, b) => (b.applied_count - a.applied_count) || (b.reserved_count - a.reserved_count))[0]
 			: null
 	);
+
+	// Metrics computed data
+	// Pie chart color palette
+	const PIE_COLORS = ['#10b981', '#3b82f6', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#06b6d4', '#84cc16'];
+
+	let metricsData = $derived.by(() => {
+		const regs = registrations as any[];
+		const chks = checkins as any[];
+		const now = new Date();
+
+		// Registrations by day (last 14 days)
+		const dailyRegs: Record<string, number> = {};
+		for (let i = 13; i >= 0; i--) {
+			const d = new Date(now);
+			d.setDate(d.getDate() - i);
+			const key = d.toISOString().slice(0, 10);
+			dailyRegs[key] = 0;
+		}
+		regs.forEach((r: any) => {
+			const day = (r.created_at ?? '').slice(0, 10);
+			if (day in dailyRegs) dailyRegs[day]++;
+		});
+		const dailyRegEntries = Object.entries(dailyRegs);
+		const maxDailyRegs = Math.max(1, ...dailyRegEntries.map(([, v]) => v));
+
+		// Registrations by status
+		const statusCounts: Record<string, number> = { confirmed: 0, waitlisted: 0, cancelled: 0, pending: 0 };
+		regs.forEach((r: any) => {
+			const s = r.status ?? 'pending';
+			statusCounts[s] = (statusCounts[s] || 0) + 1;
+		});
+
+		// Status pie chart conic gradient
+		const statusColors: Record<string, string> = { confirmed: '#10b981', cancelled: '#ef4444', waitlisted: '#f59e0b', pending: '#94a3b8' };
+		const statusEntries = Object.entries(statusCounts).filter(([, v]) => v > 0);
+		const totalForStatus = statusEntries.reduce((sum, [, v]) => sum + v, 0);
+		let statusGradient = '';
+		if (totalForStatus > 0) {
+			let cumulative = 0;
+			const segments = statusEntries.map(([status, count]) => {
+				const start = (cumulative / totalForStatus) * 360;
+				cumulative += count;
+				const end = (cumulative / totalForStatus) * 360;
+				return `${statusColors[status] || '#94a3b8'} ${start}deg ${end}deg`;
+			});
+			statusGradient = `conic-gradient(${segments.join(', ')})`;
+		}
+
+		// Revenue by ticket type
+		const revenueByTicket: Record<string, number> = {};
+		regs.forEach((r: any) => {
+			const tt = r.event_ticket_types;
+			const name = Array.isArray(tt) ? (tt[0]?.name ?? 'Unknown') : (tt?.name ?? 'Unknown');
+			const amt = Number(r.payment_amount ?? r.final_amount ?? 0);
+			revenueByTicket[name] = (revenueByTicket[name] || 0) + amt;
+		});
+		const revenueEntries = Object.entries(revenueByTicket).sort((a, b) => b[1] - a[1]);
+		const maxRevenue = Math.max(1, ...revenueEntries.map(([, v]) => v));
+		const totalRevenueCalc = revenueEntries.reduce((sum, [, v]) => sum + v, 0);
+
+		// Revenue pie chart conic gradient
+		let revenueGradient = '';
+		if (totalRevenueCalc > 0) {
+			let cumulative = 0;
+			const segments = revenueEntries.map(([, amount]) => {
+				const start = (cumulative / totalRevenueCalc) * 360;
+				cumulative += amount;
+				const end = (cumulative / totalRevenueCalc) * 360;
+				return `${event.theme_colour}${Math.round((1 - (cumulative / totalRevenueCalc) * 0.4) * 255).toString(16).padStart(2, '0')} ${start}deg ${end}deg`;
+			});
+			revenueGradient = `conic-gradient(${segments.join(', ')})`;
+		}
+
+		// Check-in rate by ticket type
+		const checkinByTicket: Record<string, { total: number; checkedIn: number }> = {};
+		regs.forEach((r: any) => {
+			const tt = r.event_ticket_types;
+			const name = Array.isArray(tt) ? (tt[0]?.name ?? 'Unknown') : (tt?.name ?? 'Unknown');
+			if (!checkinByTicket[name]) checkinByTicket[name] = { total: 0, checkedIn: 0 };
+			checkinByTicket[name].total++;
+		});
+		chks.forEach((c: any) => {
+			const reg = regs.find((r: any) => r.id === c.registration_id);
+			if (reg) {
+				const tt = reg.event_ticket_types;
+				const name = Array.isArray(tt) ? (tt[0]?.name ?? 'Unknown') : (tt?.name ?? 'Unknown');
+				if (checkinByTicket[name]) checkinByTicket[name].checkedIn++;
+			}
+		});
+
+		// Peak registration hour
+		const hourCounts: Record<number, number> = {};
+		regs.forEach((r: any) => {
+			const h = new Date(r.created_at ?? '').getHours();
+			hourCounts[h] = (hourCounts[h] || 0) + 1;
+		});
+		const peakHour = Object.entries(hourCounts).sort((a, b) => b[1] - a[1])[0];
+
+		const uniqueDays = dailyRegEntries.filter(([, v]) => v > 0).length;
+		const avgPerDay = uniqueDays > 0 ? (regs.length / 14).toFixed(1) : '0';
+
+		return {
+			dailyRegEntries,
+			maxDailyRegs,
+			statusCounts,
+			statusGradient,
+			statusColors,
+			statusEntries,
+			totalForStatus,
+			revenueEntries,
+			maxRevenue,
+			totalRevenueCalc,
+			revenueGradient,
+			checkinByTicket,
+			peakHour: peakHour ? { hour: Number(peakHour[0]), count: peakHour[1] } : null,
+			avgPerDay,
+			totalRegs: regs.length,
+			totalCheckins: chks.length,
+			totalRevenue: data.revenue ?? 0
+		};
+	});
 	let visibleDiscountSummary = $derived(
 		[...discountSummary]
 			.filter((row) => {
@@ -166,7 +287,7 @@
 
 	<!-- Tabs -->
 	<div class="mb-6 flex gap-1 rounded-xl border border-[var(--border)] bg-white p-1">
-		{#each [{ id: 'overview', label: 'Overview' }, { id: 'registrations', label: `Registrations (${data.regTotal})` }, { id: 'checkin', label: 'Check-in' }] as tab}
+		{#each [{ id: 'overview', label: 'Overview' }, { id: 'metrics', label: 'Metrics' }, { id: 'registrations', label: `Registrations (${data.regTotal})` }, { id: 'checkin', label: 'Check-in' }] as tab}
 			<button
 				type="button"
 				onclick={() => activeTab = tab.id as typeof activeTab}
@@ -340,6 +461,150 @@
 			<form method="POST" action="?/delete" use:enhance onsubmit={(e) => { if (!confirm('Delete this event? This cannot be undone.')) e.preventDefault(); }}>
 				<button type="submit" class="rounded-xl border border-red-200 bg-white px-4 py-2 text-sm font-medium text-red-600 hover:bg-red-50">Delete</button>
 			</form>
+		</div>
+	{/if}
+
+	<!-- Metrics Tab -->
+	{#if activeTab === 'metrics'}
+		<!-- Summary Cards -->
+		<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+			<div class="rounded-2xl border border-[var(--border)] bg-white p-5">
+				<p class="text-xs font-medium text-[var(--text-muted)]">Total Registrations</p>
+				<p class="mt-1 text-3xl font-bold" style="color: {event.theme_colour};">{metricsData.totalRegs}</p>
+				<p class="mt-0.5 text-xs text-[var(--text-muted)]">{metricsData.avgPerDay}/day avg (14d)</p>
+			</div>
+			<div class="rounded-2xl border border-[var(--border)] bg-white p-5">
+				<p class="text-xs font-medium text-[var(--text-muted)]">Check-in Rate</p>
+				<p class="mt-1 text-3xl font-bold text-emerald-600">{metricsData.totalRegs > 0 ? Math.round((metricsData.totalCheckins / metricsData.totalRegs) * 100) : 0}%</p>
+				<p class="mt-0.5 text-xs text-[var(--text-muted)]">{metricsData.totalCheckins} of {metricsData.totalRegs} checked in</p>
+			</div>
+			<div class="rounded-2xl border border-[var(--border)] bg-white p-5">
+				<p class="text-xs font-medium text-[var(--text-muted)]">Total Revenue</p>
+				<p class="mt-1 text-3xl font-bold text-[var(--text-primary)]">₦{metricsData.totalRevenue.toLocaleString()}</p>
+				<p class="mt-0.5 text-xs text-[var(--text-muted)]">{metricsData.revenueEntries.length} ticket type(s)</p>
+			</div>
+			<div class="rounded-2xl border border-[var(--border)] bg-white p-5">
+				<p class="text-xs font-medium text-[var(--text-muted)]">Peak Hour</p>
+				<p class="mt-1 text-3xl font-bold text-[var(--text-primary)]">{metricsData.peakHour ? `${metricsData.peakHour.hour % 12 || 12}${metricsData.peakHour.hour >= 12 ? 'PM' : 'AM'}` : '—'}</p>
+				<p class="mt-0.5 text-xs text-[var(--text-muted)]">{metricsData.peakHour ? `${metricsData.peakHour.count} registrations` : 'No data'}</p>
+			</div>
+		</div>
+
+		<!-- Registrations Over Time Chart -->
+		<div class="mt-6 rounded-2xl border border-[var(--border)] bg-white p-6">
+			<h3 class="mb-4 text-sm font-semibold text-[var(--text-primary)]">Registrations Over Time (Last 14 Days)</h3>
+			<div class="flex items-end gap-1" style="height: 160px;">
+				{#each metricsData.dailyRegEntries as [date, count]}
+					{@const pct = metricsData.maxDailyRegs > 0 ? (count / metricsData.maxDailyRegs) * 100 : 0}
+					<div class="group relative flex-1 flex flex-col items-center justify-end" style="height: 100%;">
+						<div class="absolute -top-6 hidden group-hover:block z-10">
+							<span class="rounded-lg bg-gray-900 px-2 py-1 text-[10px] text-white whitespace-nowrap">{count} reg{count !== 1 ? 's' : ''}</span>
+						</div>
+						<div
+							class="w-full rounded-t-md transition-all duration-300 cursor-pointer"
+							style="height: {Math.max(pct, 2)}%; background: {event.theme_colour}{pct > 0 ? '' : '30'};"
+						></div>
+						{#if metricsData.dailyRegEntries.length <= 14}
+							<span class="mt-1.5 text-[9px] text-[var(--text-muted)] hidden sm:block">{date.slice(5)}</span>
+						{/if}
+					</div>
+				{/each}
+			</div>
+		</div>
+
+		<div class="mt-6 grid gap-6 lg:grid-cols-2">
+			<!-- Registration Status Pie Chart -->
+			<div class="rounded-2xl border border-[var(--border)] bg-white p-6">
+				<h3 class="mb-5 text-sm font-semibold text-[var(--text-primary)]">Registration Status</h3>
+				{#if metricsData.totalForStatus > 0}
+					<div class="flex items-center gap-6">
+						<div class="relative shrink-0">
+							<div class="pie-chart" style="background: {metricsData.statusGradient};"></div>
+							<div class="absolute inset-0 flex items-center justify-center">
+								<div class="flex h-16 w-16 items-center justify-center rounded-full bg-white">
+									<span class="text-lg font-bold text-[var(--text-primary)]">{metricsData.totalForStatus}</span>
+								</div>
+							</div>
+						</div>
+						<div class="flex-1 space-y-2.5">
+							{#each metricsData.statusEntries as [status, count]}
+								{@const pct = Math.round((count / metricsData.totalForStatus) * 100)}
+								<div class="flex items-center justify-between">
+									<div class="flex items-center gap-2">
+										<div class="h-2.5 w-2.5 rounded-full" style="background: {metricsData.statusColors[status]};"></div>
+										<span class="text-xs font-medium capitalize text-[var(--text-secondary)]">{status}</span>
+									</div>
+									<div class="flex items-center gap-2">
+										<span class="text-xs text-[var(--text-muted)]">{count}</span>
+										<span class="text-xs font-semibold text-[var(--text-primary)]">{pct}%</span>
+									</div>
+								</div>
+							{/each}
+						</div>
+					</div>
+				{:else}
+					<p class="text-sm text-[var(--text-muted)]">No registrations yet.</p>
+				{/if}
+			</div>
+
+			<!-- Revenue Pie Chart -->
+			<div class="rounded-2xl border border-[var(--border)] bg-white p-6">
+				<h3 class="mb-5 text-sm font-semibold text-[var(--text-primary)]">Revenue by Ticket Type</h3>
+				{#if metricsData.totalRevenueCalc > 0}
+					<div class="flex items-center gap-6">
+						<div class="relative shrink-0">
+							<div class="pie-chart" style="background: {metricsData.revenueGradient};"></div>
+							<div class="absolute inset-0 flex items-center justify-center">
+								<div class="flex h-16 w-16 items-center justify-center rounded-full bg-white">
+									<span class="text-sm font-bold text-[var(--text-primary)]">₦{metricsData.totalRevenueCalc >= 1000 ? `${(metricsData.totalRevenueCalc / 1000).toFixed(0)}k` : metricsData.totalRevenueCalc.toLocaleString()}</span>
+								</div>
+							</div>
+						</div>
+						<div class="flex-1 space-y-2.5">
+							{#each metricsData.revenueEntries as [name, amount], i}
+								{@const pct = Math.round((amount / metricsData.totalRevenueCalc) * 100)}
+								<div class="flex items-center justify-between">
+									<div class="flex items-center gap-2">
+										<div class="h-2.5 w-2.5 rounded-full" style="background: {event.theme_colour}{Math.round((1 - (i / Math.max(metricsData.revenueEntries.length, 1)) * 0.5) * 255).toString(16).padStart(2, '0')};"></div>
+										<span class="text-xs font-medium text-[var(--text-secondary)]">{name}</span>
+									</div>
+									<div class="flex items-center gap-2">
+										<span class="text-xs text-[var(--text-muted)]">₦{amount.toLocaleString()}</span>
+										<span class="text-xs font-semibold" style="color: {event.theme_colour};">{pct}%</span>
+									</div>
+								</div>
+							{/each}
+						</div>
+					</div>
+				{:else}
+					<p class="text-sm text-[var(--text-muted)]">No revenue data.</p>
+				{/if}
+			</div>
+		</div>
+
+		<!-- Check-in Rate Donut Charts -->
+		<div class="mt-6 rounded-2xl border border-[var(--border)] bg-white p-6">
+			<h3 class="mb-5 text-sm font-semibold text-[var(--text-primary)]">Check-in Rate by Ticket Type</h3>
+			<div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+				{#each Object.entries(metricsData.checkinByTicket) as [name, { total, checkedIn }]}
+					{@const rate = total > 0 ? Math.round((checkedIn / total) * 100) : 0}
+					{@const uncheckIn = 100 - rate}
+					<div class="flex flex-col items-center">
+						<div class="relative">
+							<div class="donut-chart" style="background: conic-gradient({event.theme_colour} 0% {rate}%, #e5e7eb {rate}% 100%);"></div>
+							<div class="absolute inset-0 flex items-center justify-center">
+								<div class="flex h-14 w-14 items-center justify-center rounded-full bg-white">
+									<span class="text-base font-bold" style="color: {event.theme_colour};">{rate}%</span>
+								</div>
+							</div>
+						</div>
+						<p class="mt-3 text-sm font-medium text-[var(--text-primary)]">{name}</p>
+						<p class="text-xs text-[var(--text-muted)]">{checkedIn} of {total} checked in</p>
+					</div>
+				{:else}
+					<p class="text-sm text-[var(--text-muted)]">No ticket data available.</p>
+				{/each}
+			</div>
 		</div>
 	{/if}
 
@@ -611,5 +876,25 @@
 		.modal-backdrop, .modal-panel {
 			animation: none;
 		}
+	}
+
+	/* Pie & Donut charts */
+	.pie-chart {
+		width: 120px;
+		height: 120px;
+		border-radius: 50%;
+		transition: transform 0.2s ease;
+	}
+	.pie-chart:hover {
+		transform: scale(1.05);
+	}
+	.donut-chart {
+		width: 100px;
+		height: 100px;
+		border-radius: 50%;
+		transition: transform 0.2s ease;
+	}
+	.donut-chart:hover {
+		transform: scale(1.05);
 	}
 </style>

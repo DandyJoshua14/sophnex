@@ -246,6 +246,7 @@ export const actions: Actions = {
 			eventTitle: event.title,
 			eventDate: event.event_date,
 			eventTime: event.event_time,
+			eventEndTime: event.event_end_time,
 			venueName: event.venue_name ?? null,
 			venueAddress: event.venue_address ?? null,
 			ticketTypeName: ttName ?? 'General',

@@ -1,16 +1,27 @@
-import { createClient } from '$lib/supabase/server';
+import { fail, redirect } from '@sveltejs/kit';
+import { createAdminClient, createClient } from '$lib/supabase/server';
+import { getRoleForOrg, getUserMemberships, resolveActiveOrgId } from '$lib/organisations/orgs';
 import { getInvoices } from '$lib/invoice/db';
 import { getPayments } from '$lib/db/payments';
 import { getProjects } from '$lib/db/projects';
 import { getStaff } from '$lib/db/staff';
-import type { RequestEvent } from '@sveltejs/kit';
+import { friendlyError } from '$lib/ui/friendly-error';
+import type { Actions, RequestEvent } from './$types';
 import type { ProjectRecord } from '$lib/db/types';
 
 export async function load(event: RequestEvent) {
 	const supabase = createClient(event);
 
 	try {
-		const [invoicesRes, paymentsRes, projectsRes, staffRes, paidSumRes, allPaymentsRes, allInvoicesRes] = await Promise.all([
+		const [
+			invoicesRes,
+			paymentsRes,
+			projectsRes,
+			staffRes,
+			paidSumRes,
+			allPaymentsRes,
+			allInvoicesRes
+		] = await Promise.all([
 			getInvoices(supabase, { limit: 5, sortBy: 'date_created', sortDir: 'desc' }),
 			getPayments(supabase, { limit: 5 }),
 			getProjects(supabase, { limit: 100 }),
@@ -27,7 +38,9 @@ export async function load(event: RequestEvent) {
 		const totalPaymentsSum = paymentRows.reduce((a, r) => a + Number(r.amount ?? 0), 0);
 		const invoicesTotal = invoiceRows.reduce((a, r) => a + Number(r.total_amount ?? 0), 0);
 		const outstanding = Math.max(0, Math.round((invoicesTotal - totalPaymentsSum) * 100) / 100);
-		const activeProjects = (projectsRes.data ?? []).filter((p: ProjectRecord) => p.status === 'ongoing').length;
+		const activeProjects = (projectsRes.data ?? []).filter(
+			(p: ProjectRecord) => p.status === 'ongoing'
+		).length;
 
 		return {
 			revenue: Math.round(totalRevenue * 100) / 100,
@@ -49,3 +62,79 @@ export async function load(event: RequestEvent) {
 		};
 	}
 }
+
+export const actions: Actions = {
+	setOrg: async (event) => {
+		const formData = await event.request.formData();
+		const org_id = String(formData.get('org_id') ?? '');
+		if (!org_id) return fail(400, { error: 'Missing organisation' });
+		event.cookies.set('active_org', org_id, { path: '/', maxAge: 60 * 60 * 24 * 365 });
+		throw redirect(303, '/dashboard');
+	},
+	createOrg: async (event) => {
+		const user = event.locals.user;
+		if (!user) throw redirect(303, '/login');
+		// Only verified, authenticated users may create organisations.
+		if (!user.email_confirmed_at) {
+			return fail(403, {
+				error:
+					'Verify your email address first — check your inbox for the confirmation link, then try again.'
+			});
+		}
+		const formData = await event.request.formData();
+		const name = String(formData.get('org_name') ?? '').trim();
+		if (!name) return fail(400, { error: 'Organisation name is required.' });
+		const admin = createAdminClient();
+
+		const memberships = await getUserMemberships(admin, user.id);
+		if (memberships.length > 0) throw redirect(303, '/dashboard');
+
+		const baseSlug =
+			name
+				.toLowerCase()
+				.trim()
+				.replace(/[^a-z0-9]+/g, '-')
+				.replace(/^-+|-+$/g, '')
+				.slice(0, 60) || `org-${Date.now().toString(36)}`;
+		let slug = baseSlug;
+		for (let i = 0; i < 5; i++) {
+			const { data: existing } = await admin
+				.from('organisations')
+				.select('id')
+				.eq('slug', slug)
+				.maybeSingle();
+			if (!existing) break;
+			slug = `${baseSlug}-${Math.random().toString(36).slice(2, 6)}`;
+		}
+
+		const { data: org, error: orgError } = await admin
+			.from('organisations')
+			.insert({ name, slug, created_by: user.id })
+			.select('id')
+			.single();
+		if (orgError) return fail(400, { error: orgError.message });
+
+		const { error: memberError } = await admin.from('organisation_members').insert({
+			org_id: org.id,
+			user_id: user.id,
+			role: 'owner'
+		});
+		if (memberError) return fail(400, { error: memberError.message });
+
+		event.cookies.set('active_org', org.id, { path: '/', maxAge: 60 * 60 * 24 * 365 });
+		throw redirect(303, '/dashboard');
+	},
+	resendVerification: async (event) => {
+		const user = event.locals.user;
+		if (!user) throw redirect(303, '/login');
+		if (!user.email) return fail(400, { error: 'No email on this account.' });
+		const supabase = createClient(event);
+		const { error } = await supabase.auth.resend({
+			type: 'signup',
+			email: user.email,
+			options: { emailRedirectTo: `${event.url.origin}/auth/confirm` }
+		});
+		if (error) return fail(400, { error: friendlyError(error) });
+		return { resent: true as const };
+	}
+};

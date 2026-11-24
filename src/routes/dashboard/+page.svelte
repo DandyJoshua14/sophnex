@@ -12,7 +12,7 @@ import type { PaymentRecord } from '$lib/db/types';
 </script>
 
 <svelte:head>
-	<title>Dashboard – Sophnex Solutions</title>
+	<title>Dashboard – BizOne</title>
 </svelte:head>
 
 <div class="min-w-0 space-y-6 sm:space-y-8">

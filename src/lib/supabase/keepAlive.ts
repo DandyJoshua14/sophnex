@@ -13,24 +13,29 @@ function randomBetween(min: number, max: number): number {
 }
 
 /** Varied SDK surface: PostgREST reads and storage list. */
-function pickRandomPing(supabase: SupabaseClient): Promise<unknown> {
+	function pickRandomPing(supabase: SupabaseClient): Promise<unknown> {
 	const pings: Array<(c: SupabaseClient) => Promise<unknown>> = [
-		async (c) => await c.from('academy_courses').select('id').limit(1),
 		async (c) => await c.from('invoices').select('id', { count: 'exact', head: true }),
-		async (c) => await c.from('academy_students').select('id').limit(1),
-		async (c) => await c.storage.from('academy-students').list('', { limit: 1 }),
-		async (c) => await c.from('academy_payments').select('id').limit(1)
+		async (c) => await c.from('events').select('id').limit(1),
+		async (c) => await c.from('organisations').select('id').limit(1)
 	];
 	return pings[randomBetween(0, pings.length - 1)](supabase);
 }
 
 /**
  * Periodically hits Supabase with a random SDK call after a random delay so the hosted project stays warm.
- * No-ops without SUPABASE_SERVICE_ROLE_KEY. Only for long-lived Node (e.g. adapter-node); serverless workers do not keep timers alive.
+ * No-ops without an admin key. Only for long-lived Node (e.g. adapter-node); serverless workers do not keep timers alive.
  */
 export function startSupabaseKeepAlive(): void {
 	if (started) return;
-	if (!(env.SUPABASE_SERVICE_ROLE_KEY ?? import.meta.env.SUPABASE_SERVICE_ROLE_KEY ?? '')) return;
+	const hasAdminKey = !!(
+		env.SUPABASE_SECRET_KEY ??
+		import.meta.env.SUPABASE_SECRET_KEY ??
+		env.SUPABASE_SERVICE_ROLE_KEY ??
+		import.meta.env.SUPABASE_SERVICE_ROLE_KEY ??
+		''
+	);
+	if (!hasAdminKey) return;
 	started = true;
 
 	const scheduleNext = (): void => {

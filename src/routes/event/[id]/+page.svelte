@@ -23,6 +23,8 @@
 			: null
 	);
 
+	let qrCodeDataUrl = $state<string | null>(data.successQR ?? null);
+
 	// Auto-show success screen when returning from payment
 	if (paidSuccess) {
 		showSuccess = true;
@@ -119,6 +121,7 @@
 			}, 1200);
 		}
 		if (form?.success) {
+			if (form.qrCode) qrCodeDataUrl = form.qrCode;
 			setTimeout(() => { showSuccess = true; }, 100);
 		}
 		if (form?.error) {
@@ -152,7 +155,7 @@
 	<!-- Header bar -->
 	<div class="event-header sticky top-0 z-50 glass-header" style="--theme: {themeColour};">
 		<div class="mx-auto flex max-w-2xl items-center justify-between px-4 py-3">
-			<span class="text-sm font-bold tracking-wide text-white/95">Sophnex One</span>
+			<span class="text-sm font-bold tracking-wide text-white/95">BizOne</span>
 			<span class="glass-badge rounded-full px-3 py-1 text-xs font-medium text-white/80">Register</span>
 		</div>
 	</div>
@@ -181,11 +184,11 @@
 			<!-- Success state -->
 			<div class="success-card glass-card animate-success-in rounded-3xl p-8 text-center relative overflow-hidden" style="border-color: {themeColour}20;">
 				<!-- Confetti dots -->
-				<div class="pointer-events-none absolute inset-0 overflow-hidden rounded-3xl">
+				<div class="pointer-events-none absolute inset-0 overflow-hidden rounded-3xl" style="z-index: 0;">
 					{#each Array(20) as _, i}
 						<div class="confetti-dot" style="
 							left: {5 + Math.random() * 90}%;
-							top: {5 + Math.random() * 90}%;
+							top: {5 + Math.random() * 30}%;
 							animation-delay: {i * 0.06}s;
 							animation-duration: {1 + Math.random() * 0.8}s;
 							width: {4 + Math.random() * 4}px;
@@ -195,8 +198,8 @@
 					{/each}
 				</div>
 
-				<!-- Glowing ring behind checkmark -->
-				<div class="relative">
+				<!-- Content above confetti -->
+				<div class="relative" style="z-index: 1;">
 					<div class="glow-ring mx-auto mb-5" style="--theme: {themeColour};"></div>
 					<div class="mx-auto mb-5 flex h-20 w-20 items-center justify-center rounded-full animate-check-bounce relative z-10" style="background: {themeColour}20; box-shadow: 0 0 40px {themeColour}30;">
 						<svg class="h-10 w-10 animate-check-draw" style="color: {themeColour};" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
@@ -208,10 +211,20 @@
 					<p class="mt-2 text-sm text-white/50 animate-fade-up-delay">A confirmation email has been sent to <strong class="text-white/80">{form?.registration?.email ?? paidSuccess?.email ?? ''}</strong></p>
 
 					<!-- Check-in Code -->
-					<div class="mt-7 glass-pill rounded-2xl p-5 animate-slide-up" style="border: 1px solid {themeColour}20;">
+					<div class="mt-7 rounded-2xl p-5 animate-slide-up" style="border: 1px solid {themeColour}20; background: rgba(255,255,255,0.04);">
 						<p class="text-xs font-medium uppercase tracking-wider text-white/40 mb-2">Your Check-in Code</p>
 						<p class="text-3xl font-black font-mono tracking-[0.3em] animate-pulse-glow" style="color: {themeColour}; text-shadow: 0 0 20px {themeColour}30;">{form?.registration?.check_in_code ?? paidSuccess?.check_in_code ?? ''}</p>
 						<p class="mt-2 text-xs text-white/40">Show this at the event entrance</p>
+
+						<!-- QR Code -->
+						{#if qrCodeDataUrl}
+							<div class="mt-5 flex justify-center">
+								<div class="qr-container rounded-2xl p-4 relative z-10" style="background: rgba(255,255,255,0.08); backdrop-filter: blur(20px) saturate(180%); -webkit-backdrop-filter: blur(20px) saturate(180%); border: 1px solid rgba(255,255,255,0.12); box-shadow: 0 8px 32px rgba(0,0,0,0.2), inset 0 1px 0 rgba(255,255,255,0.1);">
+									<img src={qrCodeDataUrl} alt="Check-in QR Code" class="h-40 w-40" style="image-rendering: pixelated;" />
+								</div>
+							</div>
+							<p class="mt-3 text-[11px] text-white/30">Scan this QR code at the entrance for quick check-in</p>
+						{/if}
 					</div>
 
 					<!-- Event Details Card -->
@@ -531,7 +544,7 @@
 
 			<!-- Footer -->
 			<p class="mt-10 text-center text-xs text-white/30 animate-fade-in-delay">
-				Powered by <strong style="color: {themeColour};">Sophnex One</strong>
+				Powered by <strong style="color: {themeColour};">BizOne</strong>
 			</p>
 		{/if}
 	</div>
@@ -804,6 +817,16 @@
 	@keyframes glowPulse {
 		0%, 100% { transform: translate(-50%, -60%) scale(1); opacity: 0.15; }
 		50% { transform: translate(-50%, -60%) scale(1.3); opacity: 0.25; }
+	}
+
+	/* ═══ QR Code container ═══ */
+	.qr-container {
+		transition: transform 0.3s ease, box-shadow 0.3s ease;
+	}
+	.qr-container:hover {
+		transform: scale(1.05);
+		box-shadow: 0 8px 40px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.15);
+		background: rgba(255,255,255,0.12) !important;
 	}
 
 	/* ═══ Animations ═══ */

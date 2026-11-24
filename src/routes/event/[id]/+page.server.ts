@@ -14,6 +14,7 @@ import {
 } from '$lib/events/db';
 import { sendRegistrationConfirmation } from '$lib/events/email';
 import { initializeTransaction, generateReference, nairaToKobo } from '$lib/events/paystack';
+import { generateCheckInQR } from '$lib/events/qr';
 import { error } from '@sveltejs/kit';
 
 export const load: PageServerLoad = async ({ params, url }) => {
@@ -27,6 +28,7 @@ export const load: PageServerLoad = async ({ params, url }) => {
 		// If returning from successful payment, fetch the registration
 		const paymentStatus = url.searchParams.get('payment');
 		let successRegistration = null;
+		let successQR = null;
 		if (paymentStatus === 'success') {
 			const { data: reg } = await supabase
 				.from('event_registrations')
@@ -37,11 +39,15 @@ export const load: PageServerLoad = async ({ params, url }) => {
 				.limit(1)
 				.maybeSingle();
 			successRegistration = reg;
+			if (reg?.check_in_code) {
+				successQR = await generateCheckInQR(reg.check_in_code, params.id);
+			}
 		}
 
 		return {
 			event: { ...event, flyer_url: flyerUrl },
 			successRegistration,
+			successQR,
 			paymentStatus
 		};
 	} catch (e: any) {
@@ -292,6 +298,7 @@ export const actions: Actions = {
 				eventTitle: event.title,
 				eventDate: event.event_date,
 				eventTime: event.event_time,
+				eventEndTime: event.event_end_time,
 				venueName: event.venue_name ?? undefined,
 				venueAddress: event.venue_address ?? undefined,
 				ticketTypeName: ticketType.name,
@@ -302,9 +309,13 @@ export const actions: Actions = {
 			});
 		}
 
+		// Generate QR code for success screen display
+		const qrCodeDataUrl = await generateCheckInQR(check_in_code, eventId);
+
 		return {
 			success: true,
 			registration,
+			qrCode: qrCodeDataUrl,
 			pricing: {
 				baseAmount: basePrice,
 				discountAmount: discountData.discount_amount,

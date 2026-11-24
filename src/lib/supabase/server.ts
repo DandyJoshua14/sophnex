@@ -12,11 +12,20 @@ const supabaseAnonKey =
 	import.meta.env.SUPABASE_PUBLISHABLE_API_KEY ??
 	'';
 
-/** Server-only admin client (bypasses RLS). Use for webhooks, public register, uploads. */
+/** Server-only admin client (bypasses RLS). Use for webhooks, public register, uploads.
+ * Prefers the new Secret API key (sb_secret_*) — legacy service_role keys still
+ * work as a fallback but Supabase is deprecating them. */
 export function createAdminClient() {
-	const serviceRoleKey = env.SUPABASE_SERVICE_ROLE_KEY ?? import.meta.env.SUPABASE_SERVICE_ROLE_KEY ?? '';
-	if (!serviceRoleKey) throw new Error('SUPABASE_SERVICE_ROLE_KEY is required for admin operations');
-	return createSupabaseClient(supabaseUrl, serviceRoleKey);
+	const secretKey =
+		env.SUPABASE_SECRET_KEY ??
+		import.meta.env.SUPABASE_SECRET_KEY ??
+		env.SUPABASE_SERVICE_ROLE_KEY ??
+		import.meta.env.SUPABASE_SERVICE_ROLE_KEY ??
+		'';
+	if (!secretKey) {
+		throw new Error('SUPABASE_SECRET_KEY (or legacy SUPABASE_SERVICE_ROLE_KEY) is required for admin operations');
+	}
+	return createSupabaseClient(supabaseUrl, secretKey);
 }
 
 export function createClient(event: RequestEvent) {

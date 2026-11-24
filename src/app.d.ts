@@ -8,6 +8,8 @@ declare global {
 		interface Locals {
 			session: Session | null;
 			user: User | null;
+			activeOrgId: string | null;
+			orgRole: string | null;
 		}
 		// interface PageData {}
 		// interface PageState {}

@@ -3,7 +3,7 @@
 </script>
 
 <svelte:head>
-	<title>New invoice – Sophnex Solutions</title>
+	<title>New invoice – BizOne</title>
 </svelte:head>
 
 <div class="mx-auto max-w-4xl px-4 py-8">

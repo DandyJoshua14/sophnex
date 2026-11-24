@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { page, navigating } from '$app/stores';
+	import { goto } from '$app/navigation';
+	import { enhance } from '$app/forms';
 	import { fly } from 'svelte/transition';
 	import Toast from '$lib/components/Toast.svelte';
 	import PageLoader from '$lib/components/PageLoader.svelte';
@@ -8,33 +10,168 @@
 	let sidebarOpen = $state(true);
 	let mobileMenuOpen = $state(false);
 	let userMenuOpen = $state(false);
+	let createOrgError = $state<string | null>(null);
+	let creatingOrg = $state(false);
+	let resendingVerification = $state(false);
+	let verificationNotice = $state<string | null>(null);
 
-	const navItems = [
-		{ href: '/dashboard', label: 'Overview', icon: 'chart' },
-		{ href: '/dashboard/invoices', label: 'Invoices', icon: 'file' },
-		{ href: '/dashboard/payments', label: 'Payments', icon: 'payment' },
-		{ href: '/dashboard/projects', label: 'Projects', icon: 'folder' },
-		{ href: '/dashboard/staff', label: 'Staff', icon: 'users' },
-		{ href: '/dashboard/events', label: 'Events', icon: 'calendar' }
+	type NavChild = { href: string; label: string };
+	type NavEntry =
+		| { kind: 'link'; href: string; label: string; icon: string }
+		| { kind: 'group'; label: string; icon: string; children: NavChild[] };
+
+	const navItems: NavEntry[] = [
+		{ kind: 'link', href: '/dashboard', label: 'Overview', icon: 'chart' },
+		{
+			kind: 'group',
+			label: 'Marketing',
+			icon: 'mega',
+			children: [
+				{ href: '/dashboard/marketing?tab=leads', label: 'Leads' },
+				{ href: '/dashboard/marketing?tab=emails', label: 'Emails' },
+				{ href: '/dashboard/marketing?tab=contacts', label: 'Contacts' },
+				{ href: '/dashboard/marketing?tab=providers', label: 'Providers' }
+			]
+		},
+		{
+			kind: 'group',
+			label: 'Financing',
+			icon: 'payment',
+			children: [
+				{ href: '/dashboard/invoices', label: 'Invoices' },
+				{ href: '/dashboard/payments', label: 'Payments' },
+				{ href: '/dashboard/reconciliation', label: 'Reconciliation' }
+			]
+		},
+		{
+			kind: 'group',
+			label: 'Operations',
+			icon: 'shop',
+			children: [
+				{ href: '/dashboard/branches', label: 'Branches' },
+				{ href: '/dashboard/terminals', label: 'Terminals' },
+				{ href: '/dashboard/sales', label: 'Sales' },
+				{ href: '/dashboard/events', label: 'Events' },
+				{ href: '/dashboard/projects', label: 'Projects' },
+				{ href: '/dashboard/staff', label: 'Staff' }
+			]
+		},
+		{
+			kind: 'group',
+			label: 'Insights',
+			icon: 'report',
+			children: [
+				{ href: '/dashboard/reports', label: 'Reports' },
+				{ href: '/dashboard/brand-kit', label: 'Brand Kit' },
+				{ href: '/dashboard/api', label: 'API' }
+			]
+		},
+		{
+			kind: 'group',
+			label: 'Workspace',
+			icon: 'team',
+			children: [
+				{ href: '/dashboard/team', label: 'Team' },
+				{ href: '/dashboard/profile', label: 'Profile' }
+			]
+		}
 	];
+
+	// Manually collapsed groups. Groups auto-expand when one of their pages
+	// becomes active; the flag is cleared then so navigation always reveals
+	// the current section.
+	let collapsedGroups = $state<Record<string, boolean>>({});
+
+	function childBase(href: string) {
+		return href.split('?')[0];
+	}
+
+	function isChildActive(href: string) {
+		const [path, query] = href.split('?');
+		if ($page.url.pathname !== path) return false;
+		if (!query) return true;
+		for (const [k, v] of new URLSearchParams(query)) {
+			if ($page.url.searchParams.get(k) !== v) return false;
+		}
+		return true;
+	}
+
+	function groupHasActive(children: NavChild[]) {
+		return children.some((c) => {
+			const base = childBase(c.href);
+			return $page.url.pathname === base || $page.url.pathname.startsWith(base + '/');
+		});
+	}
+
+	$effect(() => {
+		const path = $page.url.pathname;
+		for (const item of navItems) {
+			if (item.kind !== 'group') continue;
+			const active = item.children.some((c) => {
+				const base = childBase(c.href);
+				return path === base || path.startsWith(base + '/');
+			});
+			if (active && collapsedGroups[item.label]) {
+				const next = { ...collapsedGroups };
+				delete next[item.label];
+				collapsedGroups = next;
+			}
+		}
+	});
+
+	function toggleGroup(label: string) {
+		if (!sidebarOpen) {
+			sidebarOpen = true;
+			const next = { ...collapsedGroups };
+			delete next[label];
+			collapsedGroups = next;
+			return;
+		}
+		collapsedGroups = collapsedGroups[label]
+			? Object.fromEntries(Object.entries(collapsedGroups).filter(([k]) => k !== label))
+			: { ...collapsedGroups, [label]: true };
+	}
 
 	function isActive(href: string) {
 		if (href === '/dashboard') return $page.url.pathname === '/dashboard';
 		return $page.url.pathname.startsWith(href);
 	}
-
 </script>
 
 <div class="flex min-h-screen bg-[var(--surface)]">
 	<!-- Sidebar - fixed, does not scroll with page -->
 	<aside
-		class="dashboard-sidebar fixed inset-y-0 left-0 z-40 flex flex-col transition-all duration-300 ease-out {sidebarOpen ? 'w-64' : 'w-0 overflow-hidden lg:w-20'} {mobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}"
+		class="dashboard-sidebar fixed inset-y-0 left-0 z-40 flex flex-col transition-all duration-300 ease-out {sidebarOpen
+			? 'w-64'
+			: 'w-0 overflow-hidden lg:w-20'} {mobileMenuOpen
+			? 'translate-x-0'
+			: '-translate-x-full lg:translate-x-0'}"
 		style="background: linear-gradient(180deg, var(--brand-dark) 0%, var(--brand) 40%, var(--brand-light) 100%); box-shadow: 4px 0 24px rgb(9 1 56 / 0.15);"
 	>
-		<!-- Logo header: light background so dark logo is visible -->
-		<div class="flex h-14 shrink-0 items-center justify-between border-b border-white/10 px-3 sm:h-16 sm:px-4" style="padding-left: max(0.75rem, env(safe-area-inset-left));">
-			<a href="/dashboard" class="flex items-center overflow-hidden rounded-lg bg-white/95 px-2 py-1.5" aria-label="Sophnex Solutions – Dashboard">
-				<img src="/logo.png" alt="Sophnex Solutions" class="h-8 w-auto shrink-0 object-contain object-left" width="120" height="32" />
+		<!-- Brand header: logo placeholder (org logo renders here when available) -->
+		<div
+			class="flex h-14 shrink-0 items-center justify-between border-b border-white/10 px-3 sm:h-16 sm:px-4"
+			style="padding-left: max(0.75rem, env(safe-area-inset-left));"
+		>
+			<a
+				href="/dashboard"
+				class="flex items-center gap-2 overflow-hidden rounded-lg px-1 py-1.5"
+				aria-label="Dashboard home"
+			>
+				<span
+					class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border-2 border-dashed border-white/40 text-white/70"
+					aria-hidden="true"
+				>
+					<svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"
+						><path
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							stroke-width="2"
+							d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
+						/></svg
+					>
+				</span>
+				<span class="sr-only">Organisation logo</span>
 			</a>
 			<button
 				type="button"
@@ -42,37 +179,172 @@
 				class="rounded-lg p-2 text-white/70 hover:bg-white/10 hover:text-white lg:hidden"
 				aria-label="Close menu"
 			>
-				<svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
+				<svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"
+					><path
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						stroke-width="2"
+						d="M6 18L18 6M6 6l12 12"
+					/></svg
+				>
 			</button>
 		</div>
 
-		<nav class="flex-1 space-y-0.5 overflow-y-auto p-3">
-			{#each navItems as item}
-				<a
-					href={item.href}
-					class="dashboard-nav-item flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200 {isActive(item.href)
-						? 'bg-white/15 text-white shadow-lg'
-						: 'text-white/80 hover:bg-white/10 hover:text-white'}"
+		{#snippet navIcon(icon: string)}
+			{#if icon === 'chart'}
+				<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"
+					><path
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						stroke-width="2"
+						d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"
+					/></svg
 				>
-					<span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg {isActive(item.href) ? 'bg-white/20' : 'bg-white/5'} text-white/90">
-						{#if item.icon === 'chart'}
-							<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" /></svg>
-						{:else if item.icon === 'file'}
-							<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
-						{:else if item.icon === 'payment'}
-							<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2h-2m-4-1v8" /></svg>
-						{:else if item.icon === 'folder'}
-							<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" /></svg>
-						{:else if item.icon === 'users'}
-							<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" /></svg>
-						{:else}
-							<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+			{:else if icon === 'payment'}
+				<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"
+					><path
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						stroke-width="2"
+						d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2h-2m-4-1v8"
+					/></svg
+				>
+			{:else if icon === 'shop'}
+				<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"
+					><path
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						stroke-width="2"
+						d="M4 21V9l8-5 8 5v12M9 21v-6h6v6"
+					/></svg
+				>
+			{:else if icon === 'report'}
+				<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"
+					><path
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						stroke-width="2"
+						d="M3 17l6-6 4 4 8-8"
+					/><path
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						stroke-width="2"
+						d="M14 7h7v7"
+					/></svg
+				>
+			{:else if icon === 'mega'}
+				<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"
+					><path
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						stroke-width="2"
+						d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z"
+					/></svg
+				>
+			{:else if icon === 'team'}
+				<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"
+					><path
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						stroke-width="2"
+						d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"
+					/></svg
+				>
+			{:else}
+				<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"
+					><path
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						stroke-width="2"
+						d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"
+					/></svg
+				>
+			{/if}
+		{/snippet}
+		<nav class="flex-1 space-y-0.5 overflow-y-auto p-3" aria-label="Dashboard">
+			{#each navItems as item}
+				{#if item.kind === 'link'}
+					<a
+						href={item.href}
+						class="dashboard-nav-item flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200 {isActive(
+							item.href
+						)
+							? 'bg-white/15 text-white shadow-lg'
+							: 'text-white/80 hover:bg-white/10 hover:text-white'}"
+					>
+						<span
+							class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg {isActive(
+								item.href
+							)
+								? 'bg-white/20'
+								: 'bg-white/5'} text-white/90"
+						>
+							{@render navIcon(item.icon)}
+						</span>
+						{#if sidebarOpen}
+							<span class="truncate">{item.label}</span>
 						{/if}
-					</span>
-					{#if sidebarOpen}
-						<span class="truncate">{item.label}</span>
-					{/if}
-				</a>
+					</a>
+				{:else}
+					{@const open = !collapsedGroups[item.label]}
+					{@const activeChild = groupHasActive(item.children)}
+					<div class="rounded-xl {open && sidebarOpen ? 'bg-white/5' : ''}">
+						<button
+							type="button"
+							onclick={() => toggleGroup(item.label)}
+							aria-expanded={sidebarOpen ? open : undefined}
+							class="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200 {activeChild
+								? 'text-white'
+								: 'text-white/80 hover:bg-white/10 hover:text-white'}"
+						>
+							<span
+								class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg {activeChild
+									? 'bg-white/20'
+									: 'bg-white/5'} text-white/90"
+							>
+								{@render navIcon(item.icon)}
+							</span>
+							{#if sidebarOpen}
+								<span
+									class="flex-1 truncate text-left text-[11px] font-bold tracking-[0.14em] uppercase {activeChild
+										? 'text-white'
+										: 'text-white/60'}">{item.label}</span
+								>
+								<svg
+									class="h-4 w-4 shrink-0 text-white/60 transition-transform duration-200 {open
+										? 'rotate-180'
+										: ''}"
+									fill="none"
+									stroke="currentColor"
+									viewBox="0 0 24 24"
+									aria-hidden="true"
+									><path
+										stroke-linecap="round"
+										stroke-linejoin="round"
+										stroke-width="2"
+										d="M19 9l-7 7-7-7"
+									/></svg
+								>
+							{/if}
+						</button>
+						{#if open && sidebarOpen}
+							<div class="mb-1 ml-[26px] space-y-0.5 border-l border-white/10 pl-2">
+								{#each item.children as child}
+									<a
+										href={child.href}
+										class="block truncate rounded-lg px-3 py-2 text-sm transition-all duration-200 {isChildActive(
+											child.href
+										)
+											? 'bg-white/15 font-semibold text-white'
+											: 'text-white/70 hover:bg-white/10 hover:text-white'}"
+									>
+										{child.label}
+									</a>
+								{/each}
+							</div>
+						{/if}
+					</div>
+				{/if}
 			{/each}
 		</nav>
 	</aside>
@@ -87,7 +359,11 @@
 	{/if}
 
 	<!-- Main content: margin-left so it sits beside fixed sidebar on desktop. When user menu is open, raise stacking context so dropdown is above overlay -->
-	<div class="flex min-w-0 flex-1 flex-col lg:ml-64 {userMenuOpen ? 'relative z-[50]' : ''}">
+	<div
+		class="flex min-w-0 flex-1 flex-col {sidebarOpen ? 'lg:ml-64' : 'lg:ml-20'} {userMenuOpen
+			? 'relative z-[50]'
+			: ''}"
+	>
 		<!-- Header with user dropdown -->
 		<header
 			class="sticky top-0 z-20 flex h-14 min-h-[3.5rem] items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface-elevated)] px-3 shadow-[var(--shadow-sm)] sm:h-16 sm:px-4"
@@ -95,13 +371,64 @@
 		>
 			<button
 				type="button"
+				onclick={() => (sidebarOpen = !sidebarOpen)}
+				class="hidden min-h-[44px] min-w-[44px] rounded-xl p-2.5 text-[var(--text-secondary)] transition-[var(--transition)] hover:bg-[var(--brand-muted)] hover:text-[var(--brand)] lg:flex lg:items-center lg:justify-center"
+				aria-label={sidebarOpen ? 'Collapse sidebar' : 'Expand sidebar'}
+				aria-expanded={sidebarOpen}
+			>
+				<svg
+					class="h-5 w-5 transition-transform duration-200 {sidebarOpen ? '' : 'rotate-180'}"
+					fill="none"
+					stroke="currentColor"
+					viewBox="0 0 24 24"
+					><path
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						stroke-width="2"
+						d="M11 19l-7-7 7-7M18 19l-7-7 7-7"
+					/></svg
+				>
+			</button>
+			<button
+				type="button"
 				onclick={() => (mobileMenuOpen = true)}
 				class="min-h-[44px] min-w-[44px] rounded-xl p-2.5 text-[var(--text-secondary)] transition-[var(--transition)] hover:bg-[var(--brand-muted)] hover:text-[var(--brand)] lg:hidden"
 				aria-label="Open menu"
 			>
-				<svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" /></svg>
+				<svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"
+					><path
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						stroke-width="2"
+						d="M4 6h16M4 12h16M4 18h16"
+					/></svg
+				>
 			</button>
 			<div class="min-w-0 flex-1 lg:flex-none"></div>
+
+			{#if data.memberships?.length > 1}
+				<form method="POST" action="/dashboard?/setOrg" class="hidden shrink-0 sm:block">
+					<select
+						name="org_id"
+						onchange={(e) => (e.currentTarget.form as HTMLFormElement).requestSubmit()}
+						class="max-w-[180px] truncate rounded-xl border border-[var(--border)] bg-white px-2 py-2 text-xs font-medium text-[var(--text-secondary)]"
+						aria-label="Switch organisation"
+					>
+						{#each data.memberships as m}
+							<option value={m.org_id} selected={data.activeOrg?.id === m.org_id}>
+								{m.organisations?.name ?? 'Organisation'} ({m.role})
+							</option>
+						{/each}
+					</select>
+				</form>
+			{:else if data.activeOrg}
+				<span
+					class="hidden shrink-0 truncate rounded-xl border border-[var(--border)] bg-white px-3 py-2 text-xs font-medium text-[var(--text-secondary)] sm:inline-block"
+				>
+					{data.activeOrg.name}
+					{#if data.orgRole}<span class="text-[var(--text-muted)]"> · {data.orgRole}</span>{/if}
+				</span>
+			{/if}
 
 			<div class="relative flex min-w-0 shrink-0 items-center gap-2 sm:gap-3">
 				{#if data.user}
@@ -112,38 +439,164 @@
 						aria-expanded={userMenuOpen}
 						aria-haspopup="true"
 					>
-						<div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-semibold text-white" style="background: linear-gradient(135deg, var(--brand) 0%, var(--brand-light) 100%);">
+						<div
+							class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-semibold text-white"
+							style="background: linear-gradient(135deg, var(--brand) 0%, var(--brand-light) 100%);"
+						>
 							{(data.user.name || data.user.email || 'U').slice(0, 1).toUpperCase()}
 						</div>
-						<span class="hidden max-w-[120px] truncate text-sm font-medium text-[var(--text-primary)] sm:inline-block md:max-w-[140px]">{data.user.name || data.user.email}</span>
-						<svg class="h-4 w-4 text-[var(--text-muted)] transition-transform {userMenuOpen ? 'rotate-180' : ''}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" /></svg>
+						<span
+							class="hidden max-w-[120px] truncate text-sm font-medium text-[var(--text-primary)] sm:inline-block md:max-w-[140px]"
+							>{data.user.name || data.user.email}</span
+						>
+						<svg
+							class="h-4 w-4 text-[var(--text-muted)] transition-transform {userMenuOpen
+								? 'rotate-180'
+								: ''}"
+							fill="none"
+							stroke="currentColor"
+							viewBox="0 0 24 24"
+							><path
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								stroke-width="2"
+								d="M19 9l-7 7-7-7"
+							/></svg
+						>
 					</button>
 					{#if userMenuOpen}
-						<div class="absolute right-0 top-full z-[50] mt-2 w-56 rounded-xl border border-[var(--border)] bg-white py-1 shadow-[var(--shadow-lg)]">
+						<div
+							class="absolute top-full right-0 z-[50] mt-2 w-56 rounded-xl border border-[var(--border)] bg-white py-1 shadow-[var(--shadow-lg)]"
+						>
 							<div class="border-b border-[var(--border)] px-4 py-2">
-								<p class="truncate text-sm font-medium text-[var(--text-primary)]">{data.user.name || 'User'}</p>
+								<p class="truncate text-sm font-medium text-[var(--text-primary)]">
+									{data.user.name || 'User'}
+								</p>
 								<p class="truncate text-xs text-[var(--text-muted)]">{data.user.email}</p>
 							</div>
 							<a
 								href="/logout"
 								class="flex w-full items-center gap-2 px-4 py-2 text-left text-sm text-red-600 transition-[var(--transition)] hover:bg-red-50"
 							>
-								<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
+								<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"
+									><path
+										stroke-linecap="round"
+										stroke-linejoin="round"
+										stroke-width="2"
+										d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"
+									/></svg
+								>
 								Sign out
 							</a>
 						</div>
 					{/if}
 				{:else}
 					<div class="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--brand-muted)]">
-						<div class="h-4 w-4 animate-spin rounded-full border-2 border-[var(--brand)] border-t-transparent"></div>
+						<div
+							class="h-4 w-4 animate-spin rounded-full border-2 border-[var(--brand)] border-t-transparent"
+						></div>
 					</div>
 				{/if}
 			</div>
 		</header>
 
 		<main class="min-w-0 flex-1 p-3 sm:p-4 md:p-6">
+			{#if data.needsOrg}
+				{#if !data.emailVerified}
+					<div
+						class="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-4 text-sm text-amber-800"
+					>
+						<p class="font-semibold">Verify your email to continue.</p>
+						<p class="mt-1">
+							We sent a verification link to <strong>{data.user?.email}</strong>. Click it, then
+							return here to create your organisation.
+						</p>
+						{#if verificationNotice}
+							<p class="mt-2 font-medium text-emerald-700">{verificationNotice}</p>
+						{/if}
+						<form
+							method="POST"
+							action="/dashboard?/resendVerification"
+							use:enhance={() => {
+								verificationNotice = null;
+								resendingVerification = true;
+								return async ({ result, update }) => {
+									resendingVerification = false;
+									if (result.type === 'failure') {
+										verificationNotice = String(
+											(result.data as any)?.error ?? 'Could not resend the email.'
+										);
+									} else {
+										await update({ reset: false });
+										verificationNotice = 'Verification email resent — check your inbox.';
+									}
+								};
+							}}
+							class="mt-3"
+						>
+							<button
+								type="submit"
+								disabled={resendingVerification}
+								class="rounded-xl border border-amber-300 bg-white px-4 py-2 text-sm font-semibold text-amber-900 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-60"
+							>
+								{resendingVerification ? 'Resending…' : 'Resend verification email'}
+							</button>
+						</form>
+					</div>
+				{:else}
+					<div
+						class="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-4 text-sm text-amber-800"
+					>
+						<p class="font-semibold">Your account is not linked to an organisation yet.</p>
+						<p class="mt-1">
+							Create one now, or ask your organisation owner to add you as a member.
+						</p>
+						{#if createOrgError}
+							<p class="mt-2 font-medium text-red-700">{createOrgError}</p>
+						{/if}
+						<form
+							method="POST"
+							action="/dashboard?/createOrg"
+							use:enhance={() => {
+								createOrgError = null;
+								creatingOrg = true;
+								return async ({ result, update }) => {
+									creatingOrg = false;
+									if (result.type === 'failure') {
+										createOrgError = String(
+											(result.data as any)?.error ?? 'Could not create organisation.'
+										);
+									} else {
+										await update({ reset: false });
+									}
+								};
+							}}
+							class="mt-3 flex flex-col gap-2 sm:flex-row"
+						>
+							<input
+								name="org_name"
+								required
+								placeholder="Organisation name"
+								disabled={creatingOrg}
+								class="flex-1 rounded-xl border border-amber-200 bg-white px-3 py-2 text-sm text-[var(--text-primary)] disabled:opacity-60"
+							/>
+							<button
+								type="submit"
+								disabled={creatingOrg}
+								class="rounded-xl bg-[var(--brand)] px-4 py-2 text-sm font-semibold text-white hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
+							>
+								{creatingOrg ? 'Creating…' : 'Create organisation'}
+							</button>
+						</form>
+					</div>
+				{/if}
+			{/if}
 			{#if $navigating}
-				<div class="flex min-h-[50vh] flex-1 items-center justify-center py-12" role="region" aria-label="Loading">
+				<div
+					class="flex min-h-[50vh] flex-1 items-center justify-center py-12"
+					role="region"
+					aria-label="Loading"
+				>
 					<PageLoader message="Loading…" size="lg" />
 				</div>
 			{:else}
