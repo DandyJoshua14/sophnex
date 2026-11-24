@@ -1,0 +1,376 @@
+<script lang="ts">
+	import { enhance } from '$app/forms';
+	import { goto, invalidateAll } from '$app/navigation';
+	import { page } from '$app/stores';
+	import { onDestroy } from 'svelte';
+	import { streamGenerate } from '$lib/brandkit/generate-client';
+
+	let { data, form } = $props();
+
+	let versions = $derived(data.versions ?? []);
+	let project = $derived(data.project);
+	let brief = $derived((project?.brief ?? {}) as Record<string, string>);
+
+	let selectedVersionId = $state<string | null>(null);
+	let previewHtml = $state('');
+	let previewLoading = $state(false);
+	let previewError = $state<string | null>(null);
+	let previewUrl = $state<string | null>(null);
+	let previewKey = $state(0);
+	let previewMode = $state<'desktop' | 'mobile'>('desktop');
+	let regenPrompt = $state('');
+	let regenerating = $state(false);
+	let regenProgress = $state('');
+	let regenError = $state<string | null>(null);
+	let copied = $state<string | null>(null);
+
+	function revokePreview() {
+		if (previewUrl) URL.revokeObjectURL(previewUrl);
+		previewUrl = null;
+	}
+	onDestroy(revokePreview);
+
+	async function loadVersion(id: string) {
+		previewLoading = true;
+		previewError = null;
+		revokePreview();
+		try {
+			const res = await fetch(`/api/brandkit/versions/${id}`);
+			const body = await res.json();
+			if (!res.ok) throw new Error(body.error || 'Could not load this version.');
+			previewHtml = body.html as string;
+			previewUrl = URL.createObjectURL(new Blob([previewHtml], { type: 'text/html' }));
+			previewKey += 1;
+			selectedVersionId = id;
+		} catch (e) {
+			previewError = e instanceof Error ? e.message : 'Could not load this version.';
+		} finally {
+			previewLoading = false;
+		}
+	}
+
+	async function downloadCurrent() {
+		if (!selectedVersionId) return;
+		if (!previewHtml) await loadVersion(selectedVersionId);
+		if (!previewHtml) return;
+		const a = document.createElement('a');
+		a.href = URL.createObjectURL(new Blob([previewHtml], { type: 'text/html' }));
+		a.download = `${project?.slug || 'website'}.html`;
+		document.body.appendChild(a);
+		a.click();
+		a.remove();
+		setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+	}
+
+	async function regenerate(e: SubmitEvent) {
+		e.preventDefault();
+		regenError = null;
+		if (!regenPrompt.trim()) {
+			regenError = 'Describe the changes you want first.';
+			return;
+		}
+		regenerating = true;
+		try {
+			await streamGenerate(
+				{
+					projectId: project.id,
+					name: brief.business_name || project.name,
+					industry: brief.industry,
+					style: brief.style,
+					colors: brief.colors,
+					description: brief.description,
+					services: brief.services,
+					contact: brief.contact,
+					prompt: regenPrompt
+				},
+				(message) => {
+					regenProgress = message;
+				}
+			);
+			regenPrompt = '';
+			await invalidateAll();
+		} catch (err) {
+			regenError = err instanceof Error ? err.message : 'Website generation failed.';
+		} finally {
+			regenerating = false;
+		}
+	}
+
+	function copy(text: string, key: string) {
+		navigator.clipboard.writeText(text).then(
+			() => {
+				copied = key;
+				setTimeout(() => (copied = null), 1600);
+			},
+			() => (copied = null)
+		);
+	}
+
+	const liveUrl = $derived(
+		project?.is_published && project?.slug ? `${$page.url.origin}/sites/${project.slug}` : null
+	);
+</script>
+
+<svelte:head>
+	<title>{project?.name ?? 'Website'} – Brand Kit</title>
+</svelte:head>
+
+<div class="mx-auto max-w-6xl">
+	<a href="/dashboard/brand-kit" class="text-sm text-[var(--text-muted)] hover:text-[var(--brand)]"
+		>← All websites</a
+	>
+	<div class="mt-2 flex flex-wrap items-center gap-3">
+		<h1 class="text-2xl font-bold text-[var(--text-primary)]">{project?.name ?? 'Website'}</h1>
+		{#if project?.is_published}
+			<span class="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-medium text-emerald-700"
+				>Live</span
+			>
+		{:else}
+			<span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600"
+				>{project?.status}</span
+			>
+		{/if}
+	</div>
+
+	{#if form?.error}
+		<div class="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{form.error}</div>
+	{/if}
+	{#if form?.success}
+		<div class="mt-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+			{form.success}
+		</div>
+	{/if}
+
+	<div class="mt-6 grid gap-6 lg:grid-cols-3">
+		<!-- In-app browser -->
+		<div class="rounded-2xl border border-[var(--border)] bg-white p-4 lg:col-span-2">
+			<div class="mb-3 flex flex-wrap items-center gap-2">
+				<div class="flex rounded-xl bg-[var(--surface)] p-1 text-xs font-medium">
+					<button
+						type="button"
+						onclick={() => (previewMode = 'desktop')}
+						class="rounded-lg px-3 py-1.5 {previewMode === 'desktop'
+							? 'bg-white text-[var(--text-primary)] shadow-sm'
+							: 'text-[var(--text-muted)]'}">Desktop</button
+					>
+					<button
+						type="button"
+						onclick={() => (previewMode = 'mobile')}
+						class="rounded-lg px-3 py-1.5 {previewMode === 'mobile'
+							? 'bg-white text-[var(--text-primary)] shadow-sm'
+							: 'text-[var(--text-muted)]'}">Mobile</button
+					>
+				</div>
+				<span class="text-xs text-[var(--text-muted)]">
+					{#if previewHtml}{(new Blob([previewHtml]).size / 1024).toFixed(1)} KB{/if}
+				</span>
+				<div class="ml-auto flex gap-2">
+					<button
+						type="button"
+						onclick={() => previewKey++}
+						disabled={!previewUrl}
+						class="rounded-lg border border-[var(--border)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--surface)] disabled:opacity-40"
+						>Reload</button
+					>
+					{#if previewUrl}
+						<a
+							href={previewUrl}
+							target="_blank"
+							rel="noopener"
+							class="rounded-lg border border-[var(--border)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--surface)]"
+							>Open in new tab</a
+						>
+					{/if}
+					<button
+						type="button"
+						onclick={downloadCurrent}
+						disabled={!selectedVersionId || !data.canWrite}
+						class="rounded-lg bg-[var(--brand)] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50"
+						>Download .html</button
+					>
+				</div>
+			</div>
+			<div class="flex justify-center rounded-xl bg-slate-950/90 p-3">
+				{#if previewLoading}
+					<div class="flex h-80 items-center justify-center text-sm text-white/70">
+						Loading preview…
+					</div>
+				{:else if previewError}
+					<div class="flex h-80 items-center justify-center px-6 text-center text-sm text-red-300">
+						{previewError}
+					</div>
+				{:else if previewUrl}
+					{#key previewKey}
+						<iframe
+							title="Website preview"
+							src={previewUrl}
+							sandbox="allow-scripts"
+							class="h-[560px] w-full rounded-lg bg-white transition-all {previewMode === 'mobile'
+								? 'max-w-[390px]'
+								: ''}"
+						></iframe>
+					{/key}
+				{:else}
+					<div class="flex h-80 flex-col items-center justify-center gap-2 px-6 text-center">
+						<p class="text-sm font-medium text-white/80">No version selected</p>
+						<p class="text-xs text-white/50">
+							Pick a version below to render it in the in-app browser.
+						</p>
+					</div>
+				{/if}
+			</div>
+			<p class="mt-2 text-[11px] text-[var(--text-muted)]">
+				Preview runs isolated in a sandboxed frame — generated scripts can't touch your dashboard
+				session.
+			</p>
+		</div>
+
+		<!-- Versions + publish -->
+		<div class="space-y-6">
+			<div class="rounded-2xl border border-[var(--border)] bg-white p-5">
+				<h2 class="mb-3 text-sm font-semibold text-[var(--text-primary)]">Versions</h2>
+				{#if versions.length === 0}
+					<p class="text-sm text-[var(--text-muted)]">No versions yet. Generate one below.</p>
+				{:else}
+					<ul class="space-y-2">
+						{#each versions as v}
+							<li>
+								<button
+									type="button"
+									onclick={() => loadVersion(v.id)}
+									class="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-sm transition-colors {selectedVersionId ===
+									v.id
+										? 'bg-[var(--brand-muted)] font-semibold text-[var(--brand)]'
+										: 'bg-[var(--surface)] text-[var(--text-primary)] hover:bg-[var(--brand-muted)]'}"
+								>
+									<span>Version {v.version_no}</span>
+									<span class="text-xs font-normal text-[var(--text-muted)]"
+										>{v.created_at ? new Date(v.created_at).toLocaleString() : ''}</span
+									>
+								</button>
+							</li>
+						{/each}
+					</ul>
+				{/if}
+			</div>
+
+			{#if data.canWrite}
+				<div class="rounded-2xl border border-[var(--border)] bg-white p-5">
+					<h2 class="mb-1 text-sm font-semibold text-[var(--text-primary)]">Publish live</h2>
+					{#if liveUrl}
+						<div class="mb-3 flex items-center gap-2">
+							<code
+								class="flex-1 truncate rounded-xl bg-[var(--surface)] px-3 py-2 font-mono text-xs text-[var(--text-primary)]"
+								>{liveUrl}</code
+							>
+							<button
+								type="button"
+								onclick={() => liveUrl && copy(liveUrl, 'url')}
+								class="shrink-0 rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-medium hover:bg-[var(--surface)]"
+								>{copied === 'url' ? 'Copied' : 'Copy'}</button
+							>
+						</div>
+					{/if}
+					<form method="POST" action="?/publish" use:enhance class="flex gap-2">
+						<input
+							name="slug"
+							value={project?.slug ?? ''}
+							placeholder="acme-bakery"
+							pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
+							title="Lowercase letters, numbers and hyphens"
+							class="min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-white px-3 py-2 text-sm"
+						/>
+						<button
+							type="submit"
+							class="shrink-0 rounded-xl bg-[var(--brand)] px-4 py-2 text-sm font-semibold text-white hover:opacity-95"
+							>{project?.is_published ? 'Republish' : 'Publish'}</button
+						>
+					</form>
+					<p class="mt-2 text-[11px] text-[var(--text-muted)]">
+						Goes live at {`${$page.url.origin}/sites/[slug]`}. Republishing points it at the newest
+						version.
+					</p>
+					{#if project?.is_published}
+						<form method="POST" action="?/unpublish" use:enhance class="mt-2">
+							<button
+								type="submit"
+								class="w-full rounded-xl border border-red-200 bg-white px-4 py-2 text-sm font-medium text-red-600 hover:bg-red-50"
+								>Unpublish</button
+							>
+						</form>
+					{/if}
+				</div>
+			{/if}
+		</div>
+	</div>
+
+	<!-- Regenerate -->
+	{#if data.canWrite}
+		<div class="mt-6 rounded-2xl border border-[var(--border)] bg-white p-6">
+			<h2 class="text-sm font-semibold text-[var(--text-primary)]">Generate a new version</h2>
+			<p class="mt-1 text-xs text-[var(--text-muted)]">
+				Describe the changes. Your original brief stays attached — only the new instructions steer
+				this version.
+			</p>
+			{#if regenError}
+				<div class="mt-3 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{regenError}</div>
+			{/if}
+			<form onsubmit={regenerate} class="mt-3">
+				<textarea
+					bind:value={regenPrompt}
+					rows="3"
+					required
+					disabled={regenerating}
+					placeholder="e.g. Make the hero section darker with a bigger order button, and add a gallery section…"
+					class="w-full rounded-xl border border-[var(--border)] bg-white px-3 py-2.5 text-sm disabled:opacity-60"
+				></textarea>
+				<button
+					type="submit"
+					disabled={regenerating}
+					class="mt-3 rounded-xl bg-[var(--brand)] px-4 py-2.5 text-sm font-semibold text-white hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
+				>
+					{regenerating ? regenProgress || 'Generating…' : 'Generate new version'}
+				</button>
+			</form>
+		</div>
+	{/if}
+
+	<!-- Brief summary + danger zone -->
+	<div class="mt-6 grid gap-6 lg:grid-cols-2">
+		<div class="rounded-2xl border border-[var(--border)] bg-white p-6">
+			<h2 class="mb-3 text-sm font-semibold text-[var(--text-primary)]">Brief</h2>
+			<dl class="space-y-2 text-sm">
+				{#each Object.entries(brief).filter(([, v]) => v) as [k, v]}
+					<div class="flex gap-3">
+						<dt class="w-28 shrink-0 text-[var(--text-muted)] capitalize">
+							{k.replace(/_/g, ' ')}
+						</dt>
+						<dd class="text-[var(--text-primary)]">{v}</dd>
+					</div>
+				{/each}
+			</dl>
+		</div>
+		{#if data.canWrite}
+			<div class="rounded-2xl border border-red-200 bg-white p-6">
+				<h2 class="mb-1 text-sm font-semibold text-red-700">Danger zone</h2>
+				<p class="mb-3 text-xs text-[var(--text-muted)]">
+					Deletes every version, stored file and the live page (if published).
+				</p>
+				<form
+					method="POST"
+					action="?/delete"
+					use:enhance
+					onsubmit={(e) => {
+						if (!confirm(`Delete "${project?.name}" and all its versions?`)) e.preventDefault();
+					}}
+				>
+					<button
+						type="submit"
+						class="rounded-xl border border-red-200 bg-white px-4 py-2 text-sm font-medium text-red-600 hover:bg-red-50"
+						>Delete website</button
+					>
+				</form>
+			</div>
+		{/if}
+	</div>
+</div>

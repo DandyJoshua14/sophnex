@@ -6,7 +6,9 @@ const publicPaths = ['/', '/login', '/signup'];
 const authConfirmPrefix = '/auth/confirm';
 const publicInvoicePattern = /^\/invoice\/[^/]+$/;
 const publicEventPattern = /^\/event\/[^/]+$/;
+const publicSitesPattern = /^\/sites\/[^/]+$/;
 const apiEventsPrefix = '/api/events';
+const apiBrandkitPrefix = '/api/brandkit';
 const calendarPattern = /^\/api\/events\/[^/]+\/(calendar|qr\/[^/]+)$/;
 
 function isPublicPath(pathname: string): boolean {
@@ -14,6 +16,7 @@ function isPublicPath(pathname: string): boolean {
 	if (pathname.startsWith(authConfirmPrefix)) return true;
 	if (publicInvoicePattern.test(pathname) && !pathname.includes('/edit')) return true;
 	if (publicEventPattern.test(pathname)) return true;
+	if (publicSitesPattern.test(pathname)) return true;
 	return false;
 }
 
@@ -25,6 +28,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 		pathname === '/api/events/paystack/webhook' ||
 		pathname === '/api/events/external-register' ||
 		pathname.startsWith(apiEventsPrefix) ||
+		pathname.startsWith(apiBrandkitPrefix) ||
 		calendarPattern.test(pathname)
 	) {
 		return resolve(event);
