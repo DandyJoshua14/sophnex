@@ -40,6 +40,7 @@ npm run build
 You can preview the production build with `npm run preview`.
 
 > To deploy your app, you may need to install an [adapter](https://svelte.dev/docs/kit/adapters) for your target environment.
+
 # BizOne
 
 Business operations and payment orchestration platform.
@@ -58,7 +59,8 @@ Describe a business and the AI builds a complete single-page website: preview it
    #OPENCODE_GO_MODEL=
    ```
 2. Apply migrations: `supabase db push` (or run `supabase/migrations/*_brandkit_sites.sql` in the SQL editor). This creates the private `brandkit-sites` storage bucket and the `brandkit_versions` / publish-column schema.
-3. If `OPENCODE_GO_MODEL` is empty, the model is auto-resolved from the Go catalog's `GET /inference/go/v1/models` (Muse Spark preferred, DeepSeek v4.1 fallback per AGENTS.md).
+3. Model selection is automatic unless overridden: with `OPENCODE_GO_MODEL` empty, the server queries the live Go catalog (`GET /inference/go/v1/models`) and picks Muse Spark 1.3 (hyphen/space-insensitive match) on an OpenAI-compatible chat-completions path. If Muse Spark is absent — e.g. no Go subscription, the "Allow paid endpoints that train on request data" workspace toggle is off, or a Meta region block — generation fails with an explicit message instead of silently swapping models. Set `OPENCODE_GO_MODEL` to pin a specific model ID.
+4. Every generation request sends `x-opencode-session` (one UUID per generation) and a `BizOne-BrandKit/1.0` User-Agent, as required by the Go API for routing. Missing headers return HTTP 400 (`MissingSessionID`).
 
 **How it works**
 
@@ -67,3 +69,5 @@ Describe a business and the AI builds a complete single-page website: preview it
 - Published sites are served verbatim at `/sites/[slug]` (public route) inside a sandboxed top-level document (`Content-Security-Policy: sandbox allow-scripts`), so AI-authored markup cannot touch dashboard cookies or DOM.
 
 **Vercel note:** streaming keeps the function alive during long generations. If you hit function timeouts on very long briefs, raise `maxDuration` for the `/api/brandkit/generate` function in `vercel.json` and/or lower the token cap in `src/lib/brandkit/ai.ts`.
+
+**Privacy note:** Contributor-tier models (Muse Spark) may use prompts and completions to train future models, subject to Meta's geographic policy. The dashboard shows a disclosure under the Generate button; don't put secrets or private data in briefs.

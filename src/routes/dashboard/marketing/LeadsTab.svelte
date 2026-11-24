@@ -168,7 +168,29 @@
 		selected = null;
 		busy = null;
 	}
+
+	let dialogEl: HTMLDivElement | null = $state(null);
+
+	function handleWindowKeydown(e: KeyboardEvent) {
+		if (e.key === 'Escape' && selected) closeModal();
+	}
+
+	// Focus the dialog on open (so keyboard users land inside it) and lock
+	// background scroll while it is shown.
+	$effect(() => {
+		if (selected) {
+			document.body.style.overflow = 'hidden';
+			// Wait a tick for the {#if} block to mount.
+			const t = setTimeout(() => dialogEl?.focus({ preventScroll: true }), 0);
+			return () => {
+				clearTimeout(t);
+				document.body.style.overflow = '';
+			};
+		}
+	});
 </script>
+
+<svelte:window onkeydown={handleWindowKeydown} />
 
 <div class="space-y-4">
 	<!-- Summary + live status -->
@@ -398,7 +420,9 @@
 	>
 		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 		<div
-			class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-xl"
+			bind:this={dialogEl}
+			tabindex="-1"
+			class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-xl focus:outline-none"
 			role="dialog"
 			aria-modal="true"
 			aria-label="Lead details"

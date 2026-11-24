@@ -4,7 +4,13 @@ import { env } from '$env/dynamic/private';
 
 const DEFAULT_BASE_URL = 'https://opencode.ai/inference/go';
 const MODEL_LIST_TIMEOUT_MS = 15000;
-const FALLBACK_MODEL_ID = 'deepseek-v4.1-flash';
+
+/**
+ * OpenCode Go requires chat requests to carry a stable per-conversation
+ * session ID for routing/prompt-caching, plus a non-generic User-Agent.
+ * One website generation = one conversation.
+ */
+const CLIENT_USER_AGENT = 'BizOne-BrandKit/1.0';
 
 function baseUrl(): string {
 	return (
@@ -34,24 +40,38 @@ interface GoModelEntry {
 let cachedModel: { id: string; path: string } | null = null;
 
 function chatPathFor(api: GoModelEntry['api'] | undefined, modelId: string): string {
-	// Prefer an OpenAI-compatible chat-completions endpoint for the model;
-	// fall back to the responses protocol, then Anthropic messages.
-	if (api?.['chat-completions']?.base_url) {
-		const base = String(api['chat-completions'].base_url).replace(/\/+$/, '');
-		const prefix = base.replace(/^https:\/\/opencode\.ai\/inference\/go/, '');
-		return `${prefix || ''}/chat/completions`.replace(/^\/*/, '/');
+	// Console translates every text model across protocols, so always use the
+	// OpenAI-compatible chat-completions path regardless of which native API
+	// entry the model lists. Only reject models that are clearly not chat.
+	if (api) {
+		const keys = Object.keys(api);
+		const textProtocols = ['chat-completions', 'responses', 'messages', 'generate-content'];
+		const hasTextProtocol = keys.some((k) => textProtocols.includes(k));
+		const onlyEmbeddings = keys.length > 0 && keys.every((k) => k === 'embeddings');
+		if (!hasTextProtocol || onlyEmbeddings) {
+			throw new Error(
+				`Model "${modelId}" does not look like a chat model. Set OPENCODE_GO_MODEL to a chat-completions model.`
+			);
+		}
 	}
-	if (api?.responses?.base_url) return '/openai/v1/responses';
-	// Anthropic family needs a different request shape; surfaced as unsupported for v1.
-	throw new Error(
-		`Model "${modelId}" does not expose an OpenAI-compatible endpoint. Set OPENCODE_GO_MODEL to a chat-completions model.`
-	);
+	return '/openai/v1/chat/completions';
+}
+
+/** Normalize catalog text for matching: "muse-spark-1.3" ~ "Muse Spark 1.3". */
+function normalizeModelText(value: string): string {
+	return value
+		.toLowerCase()
+		.replace(/[-_.]+/g, ' ')
+		.replace(/\s+/g, ' ')
+		.trim();
 }
 
 /**
- * Resolve the model to use: explicit OPENCODE_GO_MODEL wins; otherwise look
- * up "muse spark" in the live Go catalog so we never hardcode a guessed ID.
- * Falls back to the AGENTS.md-designated model if lookup fails.
+ * Resolve the model to use: explicit OPENCODE_GO_MODEL wins; otherwise pick
+ * "Muse Spark 1.3" from the live Go catalog (never a hardcoded guessed ID).
+ * Throws a descriptive error when it cannot be resolved — generation must
+ * never silently swap models, since model choice affects billing, quality
+ * and training-data exposure.
  */
 export async function resolveModel(): Promise<{ id: string; path: string }> {
 	if (cachedModel) return cachedModel;
@@ -60,25 +80,38 @@ export async function resolveModel(): Promise<{ id: string; path: string }> {
 		cachedModel = { id: override.trim(), path: '/openai/v1/chat/completions' };
 		return cachedModel;
 	}
+	const controller = new AbortController();
+	const timer = setTimeout(() => controller.abort(), MODEL_LIST_TIMEOUT_MS);
+	let res: Response;
 	try {
-		const controller = new AbortController();
-		const timer = setTimeout(() => controller.abort(), MODEL_LIST_TIMEOUT_MS);
-		const res = await fetch(`${baseUrl()}/v1/models`, {
+		res = await fetch(`${baseUrl()}/v1/models`, {
 			headers: { Authorization: `Bearer ${apiKey()}` },
 			signal: controller.signal
 		});
-		clearTimeout(timer);
-		if (!res.ok) throw new Error(`model list returned ${res.status}`);
-		const body = (await res.json()) as { data?: GoModelEntry[] };
-		const match = (body.data ?? []).find((m) => /muse.?spark/i.test(`${m.id} ${m.name ?? ''}`));
-		if (match) {
-			cachedModel = { id: match.id, path: chatPathFor(match.api, match.id) };
-			return cachedModel;
-		}
 	} catch (e) {
-		console.error('OpenCode Go model auto-resolve failed, using fallback:', e);
+		clearTimeout(timer);
+		throw new Error(
+			`Could not reach the OpenCode Go model catalog (${e instanceof Error ? e.message : 'network error'}). Set OPENCODE_GO_MODEL explicitly or try again.`
+		);
+	} finally {
+		clearTimeout(timer);
 	}
-	cachedModel = { id: FALLBACK_MODEL_ID, path: '/openai/v1/chat/completions' };
+	if (!res.ok) {
+		throw new Error(
+			`OpenCode Go model list returned ${res.status}. Check OPENCODE_GO_API_KEY and your Go subscription.`
+		);
+	}
+	const body = (await res.json()) as { data?: GoModelEntry[] };
+	const entries = body.data ?? [];
+	const byText = (m: GoModelEntry) => normalizeModelText(`${m.id} ${m.name ?? ''}`);
+	const exact = entries.find((m) => /\bmuse spark 1[.\s]?3\b/.test(byText(m)));
+	const family = exact ?? entries.find((m) => /\bmuse spark\b/.test(byText(m)));
+	if (!family) {
+		throw new Error(
+			'Muse Spark is not in your Go catalog. Check that your workspace has an active Go subscription, that "Allow paid endpoints that train on request data" is enabled (Settings › Privacy), that your region is permitted, or set OPENCODE_GO_MODEL explicitly.'
+		);
+	}
+	cachedModel = { id: family.id, path: chatPathFor(family.api, family.id) };
 	return cachedModel;
 }
 
@@ -104,18 +137,38 @@ export function extractHtmlDocument(raw: string): string | null {
 }
 
 function sseTextChunk(payload: string): string | null {
-	// OpenAI chat-completions streaming chunk.
+	// OpenAI chat-completions streaming chunk (+ translated gateway variants).
 	try {
 		const json = JSON.parse(payload);
 		const delta = json?.choices?.[0]?.delta?.content;
 		if (typeof delta === 'string' && delta) return delta;
-		// Some gateways use a message envelope instead of delta.
 		const content = json?.choices?.[0]?.message?.content;
 		if (typeof content === 'string' && content) return content;
+		const outputText = json?.output_text;
+		if (typeof outputText === 'string' && outputText) return outputText;
+		const deltaText = json?.delta?.text;
+		if (typeof deltaText === 'string' && deltaText) return deltaText;
 	} catch {
 		/* not JSON — ignore */
 	}
 	return null;
+}
+
+/** Surface Go's typed errors (e.g. MissingSessionID, EntitlementError) plainly. */
+function goErrorDetails(body: string): string {
+	try {
+		const json = JSON.parse(body) as {
+			type?: string;
+			error?: { type?: string; message?: string };
+			message?: string;
+		};
+		const kind = json?.error?.type ?? json?.type;
+		const message = json?.error?.message ?? json?.message;
+		if (kind || message) return [kind, message].filter(Boolean).join(': ');
+	} catch {
+		/* not JSON — fall through */
+	}
+	return body.slice(0, 200);
 }
 
 /**
@@ -126,12 +179,19 @@ function sseTextChunk(payload: string): string | null {
 export async function generateWebsiteStream(opts: GenerateOptions): Promise<GenerateResult> {
 	const { id: model, path } = await resolveModel();
 	const maxTokens = opts.maxTokens ?? 12000;
+	// One stable session ID per generation ("conversation") for Go routing.
+	const sessionId =
+		typeof crypto !== 'undefined' && 'randomUUID' in crypto
+			? crypto.randomUUID()
+			: `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 	const res = await fetch(`${baseUrl()}${path.startsWith('/') ? path : `/${path}`}`, {
 		method: 'POST',
 		headers: {
 			Authorization: `Bearer ${apiKey()}`,
-			'Content-Type': 'application/json'
+			'Content-Type': 'application/json',
+			'x-opencode-session': sessionId,
+			'User-Agent': CLIENT_USER_AGENT
 		},
 		body: JSON.stringify({
 			model,
@@ -147,15 +207,23 @@ export async function generateWebsiteStream(opts: GenerateOptions): Promise<Gene
 
 	if (!res.ok) {
 		const body = await res.text().catch(() => '');
+		const details = goErrorDetails(body);
 		if (res.status === 401)
-			throw new Error('OpenCode Go rejected the API key (401). Check OPENCODE_GO_API_KEY.');
+			throw new Error(
+				`OpenCode Go rejected the API key (401). Check OPENCODE_GO_API_KEY. ${details}`
+			);
 		if (res.status === 403)
 			throw new Error(
-				'OpenCode Go refused the request (403). The model may require a paid plan or Go subscription.'
+				`OpenCode Go refused the request (403): ${details || 'the model may require a paid plan or Go subscription.'}`
 			);
 		if (res.status === 429)
-			throw new Error('OpenCode Go rate limit hit (429). Wait a moment and try again.');
-		throw new Error(`OpenCode Go request failed (${res.status}). ${body.slice(0, 200)}`);
+			throw new Error(`OpenCode Go rate limit hit (429). Wait a moment and try again. ${details}`);
+		if (res.status === 400 && /MissingSessionID/i.test(details)) {
+			throw new Error(
+				'OpenCode Go requires an x-opencode-session header (MissingSessionID). Update the app — this request was malformed.'
+			);
+		}
+		throw new Error(`OpenCode Go request failed (${res.status}). ${details}`);
 	}
 	if (!res.body) throw new Error('OpenCode Go returned an empty response body.');
 

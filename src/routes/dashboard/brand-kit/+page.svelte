@@ -9,22 +9,11 @@
 	let receivedKb = $state(0);
 	let genError = $state<string | null>(null);
 
-	let business_name = $state('');
-	let industry = $state('');
-	let style = $state('');
-	let colors = $state('');
-	let description = $state('');
-	let services = $state('');
-	let contact = $state('');
 	let prompt = $state('');
 
 	async function startGeneration(e: SubmitEvent) {
 		e.preventDefault();
 		genError = null;
-		if (!business_name.trim()) {
-			genError = 'Business name is required.';
-			return;
-		}
 		if (!prompt.trim()) {
 			genError = 'Describe the website you want in a few sentences.';
 			return;
@@ -34,26 +23,13 @@
 		progress = 'Contacting the AI model…';
 
 		try {
-			const { projectId } = await streamGenerate(
-				{
-					name: business_name,
-					industry,
-					style,
-					colors,
-					description,
-					services,
-					contact,
-					prompt
-				},
-				(message, kb) => {
-					progress = message;
-					receivedKb = kb;
-				}
-			);
+			const { projectId } = await streamGenerate({ prompt }, (message, kb) => {
+				progress = message;
+				receivedKb = kb;
+			});
 			await goto(`/dashboard/brand-kit/${projectId}`);
 		} catch (err) {
-			genError =
-				err instanceof Error ? err.message : 'Website generation failed. Please try again.';
+			genError = err instanceof Error ? err.message : 'Website generation failed. Please try again.';
 			generating = false;
 		}
 	}
@@ -75,125 +51,51 @@
 	{/if}
 
 	<div class="mt-6 rounded-2xl border border-[var(--border)] bg-white p-6">
-		<h2 class="mb-4 text-sm font-semibold text-[var(--text-primary)]">New website</h2>
-		<form onsubmit={startGeneration} class="grid gap-3 sm:grid-cols-2">
-			<div>
-				<label for="bk-name" class="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
-					>Business name *</label
-				>
-				<input
-					id="bk-name"
-					bind:value={business_name}
-					required
-					placeholder="e.g. Acme Bakery"
-					disabled={generating}
-					class="w-full rounded-xl border border-[var(--border)] bg-white px-3 py-2.5 text-sm disabled:opacity-60"
-				/>
-			</div>
-			<div>
-				<label for="bk-industry" class="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
-					>Industry</label
-				>
-				<input
-					id="bk-industry"
-					bind:value={industry}
-					placeholder="e.g. events, retail"
-					disabled={generating}
-					class="w-full rounded-xl border border-[var(--border)] bg-white px-3 py-2.5 text-sm disabled:opacity-60"
-				/>
-			</div>
-			<div>
-				<label for="bk-style" class="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
-					>Style</label
-				>
-				<input
-					id="bk-style"
-					bind:value={style}
-					placeholder="e.g. modern, bold, minimal"
-					disabled={generating}
-					class="w-full rounded-xl border border-[var(--border)] bg-white px-3 py-2.5 text-sm disabled:opacity-60"
-				/>
-			</div>
-			<div>
-				<label for="bk-colors" class="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
-					>Brand colors</label
-				>
-				<input
-					id="bk-colors"
-					bind:value={colors}
-					placeholder="e.g. navy, gold"
-					disabled={generating}
-					class="w-full rounded-xl border border-[var(--border)] bg-white px-3 py-2.5 text-sm disabled:opacity-60"
-				/>
-			</div>
-			<div class="sm:col-span-2">
-				<label for="bk-desc" class="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
-					>About the business</label
-				>
-				<textarea
-					id="bk-desc"
-					bind:value={description}
-					rows="2"
-					placeholder="What does the business do? Who is it for?"
-					disabled={generating}
-					class="w-full rounded-xl border border-[var(--border)] bg-white px-3 py-2.5 text-sm disabled:opacity-60"
-				></textarea>
-			</div>
-			<div>
-				<label for="bk-services" class="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
-					>Services / offerings</label
-				>
-				<textarea
-					id="bk-services"
-					bind:value={services}
-					rows="2"
-					placeholder="One per line"
-					disabled={generating}
-					class="w-full rounded-xl border border-[var(--border)] bg-white px-3 py-2.5 text-sm disabled:opacity-60"
-				></textarea>
-			</div>
-			<div>
-				<label for="bk-contact" class="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
-					>Contact info to show</label
-				>
-				<textarea
-					id="bk-contact"
-					bind:value={contact}
-					rows="2"
-					placeholder="Phone, email, address, hours…"
-					disabled={generating}
-					class="w-full rounded-xl border border-[var(--border)] bg-white px-3 py-2.5 text-sm disabled:opacity-60"
-				></textarea>
-			</div>
-			<div class="sm:col-span-2">
-				<label for="bk-prompt" class="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
-					>Describe the website you want *</label
-				>
+		<h2 class="mb-1 text-sm font-semibold text-[var(--text-primary)]">New website</h2>
+		<p class="mb-4 text-xs text-[var(--text-muted)]">
+			Include your business name, what you do, style and colours, sections you want, and
+			contact details — the AI builds the whole page from this.
+		</p>
+		<form onsubmit={startGeneration}>
+			<label for="bk-prompt" class="sr-only">Describe your website</label>
+			<div
+				class="rounded-2xl border-2 border-[var(--border)] bg-[var(--surface)] p-2 transition-colors focus-within:border-[var(--brand)]"
+			>
 				<textarea
 					id="bk-prompt"
 					bind:value={prompt}
-					rows="4"
+					rows="7"
 					required
-					placeholder="e.g. A warm, family-run bakery site with our menu, opening hours and a big order button. Keep it simple and mobile-friendly."
+					placeholder="e.g. Acme Bakery — a warm, family-run bakery in Lagos. Homepage with our story, a menu section with prices, opening hours and a big order button. Contact: phone, WhatsApp, address. Style: cosy, cream and brown, mobile-friendly."
 					disabled={generating}
-					class="w-full rounded-xl border border-[var(--border)] bg-white px-3 py-2.5 text-sm disabled:opacity-60"
+					class="w-full resize-y rounded-xl bg-transparent px-3 py-2.5 text-[15px] leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none disabled:opacity-60"
 				></textarea>
-			</div>
-			<div class="sm:col-span-2">
-				<button
-					type="submit"
-					disabled={generating}
-					class="w-full rounded-xl bg-[var(--brand)] px-4 py-2.5 text-sm font-semibold text-white hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
-				>
-					{generating ? progress : 'Generate website'}
-				</button>
-				{#if generating}
-					<p class="mt-2 text-xs text-[var(--text-muted)]">
-						This can take a minute. Keep this tab open — {receivedKb.toFixed(1)} KB received so far.
-					</p>
-				{/if}
+				<div class="flex items-center justify-between gap-3 px-1 pb-1 pt-2">
+					<span class="text-xs text-[var(--text-muted)]">
+						{prompt.trim()
+							? `${prompt.trim().split(/\s+/).length} words`
+							: 'Tip: name, offerings, style, sections, contact info.'}
+					</span>
+					<button
+						type="submit"
+						disabled={generating || !prompt.trim()}
+						class="rounded-xl bg-[var(--brand)] px-5 py-2.5 text-sm font-semibold text-white hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
+					>
+						{generating ? progress : 'Generate website'}
+					</button>
+				</div>
 			</div>
 		</form>
+		{#if generating}
+			<p class="mt-2 text-xs text-[var(--text-muted)]">
+				This can take a minute. Keep this tab open — {receivedKb.toFixed(1)} KB received so far.
+			</p>
+		{:else}
+			<p class="mt-2 text-xs text-[var(--text-muted)]">
+				AI-generated. Drafts may be used to train models per the provider's terms — don't
+				include secrets or private data.
+			</p>
+		{/if}
 	</div>
 
 	<div class="mt-6 rounded-2xl border border-[var(--border)] bg-white p-6">

@@ -2,7 +2,7 @@
 // POST /api/brandkit/generate (SSE). Keeps the SSE parsing logic in one place.
 export interface GeneratePayload {
 	projectId?: string;
-	name: string;
+	name?: string;
 	industry?: string;
 	style?: string;
 	colors?: string;

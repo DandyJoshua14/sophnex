@@ -38,9 +38,7 @@ export const POST: RequestHandler = async (event) => {
 	}
 
 	const str = (v: unknown) => String(v ?? '').trim();
-	const name = str(body.name);
 	const prompt = str(body.prompt);
-	if (!name) return json({ error: 'Business name is required.' }, { status: 400 });
 	if (!prompt)
 		return json({ error: 'Describe the website you want in a few sentences.' }, { status: 400 });
 	if (prompt.length > MAX_INPUT_CHARS) {
@@ -49,6 +47,16 @@ export const POST: RequestHandler = async (event) => {
 			{ status: 400 }
 		);
 	}
+	// The user writes one free-text prompt (business info included); the
+	// project name is derived from it so no extra fields are needed.
+	const name =
+		str(body.name) ||
+		prompt
+			.split('\n')
+			.map((l) => l.trim())
+			.find(Boolean)
+			?.slice(0, 60) ||
+		`Website ${new Date().toISOString().slice(0, 10)}`;
 
 	const brief = {
 		business_name: name,
