@@ -29,7 +29,8 @@
 			});
 			await goto(`/dashboard/brand-kit/${projectId}`);
 		} catch (err) {
-			genError = err instanceof Error ? err.message : 'Website generation failed. Please try again.';
+			genError =
+				err instanceof Error ? err.message : 'Website generation failed. Please try again.';
 			generating = false;
 		}
 	}
@@ -40,7 +41,7 @@
 </svelte:head>
 
 <div class="mx-auto max-w-4xl">
-	<h1 class="text-2xl font-bold text-[var(--text-primary)]">Brand Starter Kit</h1>
+	<h1 class="font-display text-2xl font-bold text-[var(--text-primary)]">Brand Starter Kit</h1>
 	<p class="mt-1 text-sm text-[var(--text-muted)]">
 		Describe the website you want. The AI builds a complete single-page site you can preview,
 		download and publish.
@@ -50,52 +51,87 @@
 		<div class="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{genError}</div>
 	{/if}
 
-	<div class="mt-6 rounded-2xl border border-[var(--border)] bg-white p-6">
-		<h2 class="mb-1 text-sm font-semibold text-[var(--text-primary)]">New website</h2>
-		<p class="mb-4 text-xs text-[var(--text-muted)]">
-			Include your business name, what you do, style and colours, sections you want, and
-			contact details — the AI builds the whole page from this.
-		</p>
-		<form onsubmit={startGeneration}>
-			<label for="bk-prompt" class="sr-only">Describe your website</label>
-			<div
-				class="rounded-2xl border-2 border-[var(--border)] bg-[var(--surface)] p-2 transition-colors focus-within:border-[var(--brand)]"
-			>
-				<textarea
-					id="bk-prompt"
-					bind:value={prompt}
-					rows="7"
-					required
-					placeholder="e.g. Acme Bakery — a warm, family-run bakery in Lagos. Homepage with our story, a menu section with prices, opening hours and a big order button. Contact: phone, WhatsApp, address. Style: cosy, cream and brown, mobile-friendly."
-					disabled={generating}
-					class="w-full resize-y rounded-xl bg-transparent px-3 py-2.5 text-[15px] leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none disabled:opacity-60"
-				></textarea>
-				<div class="flex items-center justify-between gap-3 px-1 pb-1 pt-2">
-					<span class="text-xs text-[var(--text-muted)]">
-						{prompt.trim()
-							? `${prompt.trim().split(/\s+/).length} words`
-							: 'Tip: name, offerings, style, sections, contact info.'}
-					</span>
-					<button
-						type="submit"
-						disabled={generating || !prompt.trim()}
-						class="rounded-xl bg-[var(--brand)] px-5 py-2.5 text-sm font-semibold text-white hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
+	<div class="relative mt-6 overflow-hidden rounded-2xl border border-[var(--border)] bg-white p-6">
+		<div
+			class="pointer-events-none absolute -top-24 right-0 h-64 w-64 rounded-full"
+			style="background: var(--gradient-glow);"
+			aria-hidden="true"
+		></div>
+		<div class="relative">
+			<div class="mb-4 flex items-center gap-2">
+				<span
+					class="inline-flex items-center gap-1.5 rounded-full bg-[var(--brand)] px-3 py-1 text-[11px] font-semibold tracking-wider text-white uppercase"
+				>
+					<svg
+						class="h-3.5 w-3.5"
+						fill="none"
+						stroke="currentColor"
+						viewBox="0 0 24 24"
+						aria-hidden="true"
+						><path
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							stroke-width="2"
+							d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z"
+						/></svg
 					>
-						{generating ? progress : 'Generate website'}
-					</button>
-				</div>
+					AI Studio
+				</span>
+				<h2 class="font-display text-base font-semibold text-[var(--text-primary)]">New website</h2>
 			</div>
-		</form>
-		{#if generating}
-			<p class="mt-2 text-xs text-[var(--text-muted)]">
-				This can take a minute. Keep this tab open — {receivedKb.toFixed(1)} KB received so far.
-			</p>
-		{:else}
-			<p class="mt-2 text-xs text-[var(--text-muted)]">
-				AI-generated. Drafts may be used to train models per the provider's terms — don't
-				include secrets or private data.
-			</p>
-		{/if}
+			<form onsubmit={startGeneration}>
+				<label for="bk-prompt" class="sr-only">Describe your website</label>
+				<div class="prompt-frame {generating ? 'prompt-frame-busy' : ''}">
+					{#if generating}
+						<div
+							class="ai-shimmer pointer-events-none absolute inset-0 rounded-2xl"
+							aria-hidden="true"
+						></div>
+					{/if}
+					<div class="relative rounded-[calc(var(--radius-lg)-2px)] bg-[var(--surface)] p-2">
+						<textarea
+							id="bk-prompt"
+							bind:value={prompt}
+							rows="7"
+							required
+							placeholder="e.g. Acme Bakery — a warm, family-run bakery in Lagos. Homepage with our story, a menu section with prices, opening hours and a big order button. Contact: phone, WhatsApp, address. Style: cosy, cream and brown, mobile-friendly."
+							disabled={generating}
+							class="w-full resize-y rounded-xl bg-transparent px-3 py-2.5 text-[15px] leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none disabled:opacity-60"
+						></textarea>
+						<div class="flex items-center justify-between gap-3 px-1 pt-2 pb-1">
+							<span class="inline-flex items-center gap-2 text-xs text-[var(--text-muted)]">
+								{#if generating}
+									<span
+										class="pulse-glow inline-block h-2 w-2 rounded-full bg-[var(--ai-violet)]"
+										aria-hidden="true"
+									></span>
+								{/if}
+								{prompt.trim()
+									? `${prompt.trim().split(/\s+/).length} words`
+									: 'Tip: name, offerings, style, sections, contact info.'}
+							</span>
+							<button
+								type="submit"
+								disabled={generating || !prompt.trim()}
+								class="btn-ai rounded-xl px-5 py-2.5 text-sm font-semibold"
+							>
+								{generating ? progress : 'Generate website'}
+							</button>
+						</div>
+					</div>
+				</div>
+			</form>
+			{#if generating}
+				<p class="mt-2 text-xs text-[var(--text-muted)]">
+					This can take a minute. Keep this tab open — {receivedKb.toFixed(1)} KB received so far.
+				</p>
+			{:else}
+				<p class="mt-2 text-xs text-[var(--text-muted)]">
+					AI-generated. Drafts may be used to train models per the provider's terms — don't include
+					secrets or private data.
+				</p>
+			{/if}
+		</div>
 	</div>
 
 	<div class="mt-6 rounded-2xl border border-[var(--border)] bg-white p-6">

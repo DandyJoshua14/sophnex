@@ -12,6 +12,7 @@
 	let brief = $derived((project?.brief ?? {}) as Record<string, string>);
 
 	let selectedVersionId = $state<string | null>(null);
+	let autoSelectNewest = $state(true);
 	let previewHtml = $state('');
 	let previewLoading = $state(false);
 	let previewError = $state<string | null>(null);
@@ -48,6 +49,19 @@
 			previewLoading = false;
 		}
 	}
+
+	// Auto-load the newest version on first visit and after a fresh
+	// generation, until the user picks a version explicitly.
+	$effect(() => {
+		if (!autoSelectNewest || previewLoading) return;
+		const newest = [...versions].sort((a, b) => (b.version_no ?? 0) - (a.version_no ?? 0))[0];
+		if (newest && newest.id !== selectedVersionId) {
+			autoSelectNewest = false;
+			void loadVersion(newest.id);
+		} else if (versions.length === 0) {
+			autoSelectNewest = false;
+		}
+	});
 
 	async function downloadCurrent() {
 		if (!selectedVersionId) return;
@@ -89,6 +103,8 @@
 			);
 			regenPrompt = '';
 			await invalidateAll();
+			// Newest version just landed — let the auto-select effect load it.
+			autoSelectNewest = true;
 		} catch (err) {
 			regenError = err instanceof Error ? err.message : 'Website generation failed.';
 		} finally {
@@ -120,7 +136,9 @@
 		>← All websites</a
 	>
 	<div class="mt-2 flex flex-wrap items-center gap-3">
-		<h1 class="text-2xl font-bold text-[var(--text-primary)]">{project?.name ?? 'Website'}</h1>
+		<h1 class="font-display text-2xl font-bold text-[var(--text-primary)]">
+			{project?.name ?? 'Website'}
+		</h1>
 		{#if project?.is_published}
 			<span class="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-medium text-emerald-700"
 				>Live</span
@@ -143,8 +161,43 @@
 
 	<div class="mt-6 grid gap-6 lg:grid-cols-3">
 		<!-- In-app browser -->
-		<div class="rounded-2xl border border-[var(--border)] bg-white p-4 lg:col-span-2">
-			<div class="mb-3 flex flex-wrap items-center gap-2">
+		<div
+			class="overflow-hidden rounded-2xl border border-[var(--border)] bg-white shadow-[var(--shadow)]"
+		>
+			<div
+				class="flex items-center gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-2.5"
+			>
+				<span class="flex gap-1.5" aria-hidden="true">
+					<span class="h-2.5 w-2.5 rounded-full bg-red-400/80"></span>
+					<span class="h-2.5 w-2.5 rounded-full bg-amber-400/80"></span>
+					<span class="h-2.5 w-2.5 rounded-full bg-emerald-400/80"></span>
+				</span>
+				<span
+					class="flex min-w-0 flex-1 items-center gap-2 rounded-lg bg-white px-3 py-1.5 text-xs text-[var(--text-muted)]"
+				>
+					<svg
+						class="h-3.5 w-3.5 shrink-0"
+						fill="none"
+						stroke="currentColor"
+						viewBox="0 0 24 24"
+						aria-hidden="true"
+						><path
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							stroke-width="2"
+							d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v2"
+						/></svg
+					>
+					<span class="truncate">{liveUrl ?? 'preview.local'}</span>
+				</span>
+				{#if regenerating}
+					<span
+						class="pulse-glow hidden h-2 w-2 shrink-0 rounded-full bg-[var(--ai-violet)] sm:inline-block"
+						aria-hidden="true"
+					></span>
+				{/if}
+			</div>
+			<div class="flex flex-wrap items-center gap-2 p-4 pb-0">
 				<div class="flex rounded-xl bg-[var(--surface)] p-1 text-xs font-medium">
 					<button
 						type="button"
@@ -185,14 +238,19 @@
 						type="button"
 						onclick={downloadCurrent}
 						disabled={!selectedVersionId || !data.canWrite}
-						class="rounded-lg bg-[var(--brand)] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50"
-						>Download .html</button
+						class="btn-ai rounded-lg px-3 py-1.5 text-xs font-semibold">Download .html</button
 					>
 				</div>
 			</div>
-			<div class="flex justify-center rounded-xl bg-slate-950/90 p-3">
+			<div class="flex justify-center bg-slate-950/[0.97] p-3 sm:p-4">
 				{#if previewLoading}
-					<div class="flex h-80 items-center justify-center text-sm text-white/70">
+					<div class="flex h-80 flex-col items-center justify-center gap-3 text-sm text-white/70">
+						<span class="relative flex h-10 w-10 items-center justify-center">
+							<span class="absolute inset-0 rounded-full border-2 border-white/10"></span>
+							<span
+								class="absolute inset-0 animate-spin rounded-full border-2 border-transparent border-t-[var(--ai-violet)]"
+							></span>
+						</span>
 						Loading preview…
 					</div>
 				{:else if previewError}
@@ -219,7 +277,7 @@
 					</div>
 				{/if}
 			</div>
-			<p class="mt-2 text-[11px] text-[var(--text-muted)]">
+			<p class="px-4 pt-2 pb-4 text-[11px] text-[var(--text-muted)]">
 				Preview runs isolated in a sandboxed frame — generated scripts can't touch your dashboard
 				session.
 			</p>
@@ -237,7 +295,10 @@
 							<li>
 								<button
 									type="button"
-									onclick={() => loadVersion(v.id)}
+									onclick={() => {
+										autoSelectNewest = false;
+										loadVersion(v.id);
+									}}
 									class="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-sm transition-colors {selectedVersionId ===
 									v.id
 										? 'bg-[var(--brand-muted)] font-semibold text-[var(--brand)]'
@@ -280,9 +341,7 @@
 							title="Lowercase letters, numbers and hyphens"
 							class="min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-white px-3 py-2 text-sm"
 						/>
-						<button
-							type="submit"
-							class="shrink-0 rounded-xl bg-[var(--brand)] px-4 py-2 text-sm font-semibold text-white hover:opacity-95"
+						<button type="submit" class="btn-ai shrink-0 rounded-xl px-4 py-2 text-sm font-semibold"
 							>{project?.is_published ? 'Republish' : 'Publish'}</button
 						>
 					</form>
@@ -327,7 +386,7 @@
 				<button
 					type="submit"
 					disabled={regenerating}
-					class="mt-3 rounded-xl bg-[var(--brand)] px-4 py-2.5 text-sm font-semibold text-white hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
+					class="btn-ai mt-3 rounded-xl px-4 py-2.5 text-sm font-semibold"
 				>
 					{regenerating ? regenProgress || 'Generating…' : 'Generate new version'}
 				</button>

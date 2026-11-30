@@ -128,12 +128,28 @@ export interface GenerateResult {
 	model: string;
 }
 
-/** Extract the first fenced ```html block; fall back to the trimmed response. */
+/** Extract the first fenced ```html block, tolerating truncation and fence variants. */
 export function extractHtmlDocument(raw: string): string | null {
-	const fenced = raw.match(/```html\s*([\s\S]*?)```/i);
-	const candidate = (fenced ? fenced[1] : raw).trim();
+	let candidate = raw.trim();
+	// Prefer a complete fenced block, but also strip a leading fence opener
+	// when the closing fence is missing (truncated stream) so markers never
+	// leak into saved pages.
+	const fenced = candidate.match(/```(?:html)?\s*([\s\S]*?)```/i);
+	if (fenced) {
+		candidate = fenced[1].trim();
+	} else {
+		candidate = candidate
+			.replace(/^```(?:\w+)?\s*/i, '')
+			.replace(/```\s*$/, '')
+			.trim();
+	}
 	if (!/<html[\s>]/i.test(candidate)) return null;
 	return candidate;
+}
+
+/** A complete document must close the root element — otherwise the stream was cut off. */
+export function isCompleteDocument(html: string): boolean {
+	return /<\/html\s*>/i.test(html);
 }
 
 function sseTextChunk(payload: string): string | null {
@@ -178,7 +194,8 @@ function goErrorDetails(body: string): string {
  */
 export async function generateWebsiteStream(opts: GenerateOptions): Promise<GenerateResult> {
 	const { id: model, path } = await resolveModel();
-	const maxTokens = opts.maxTokens ?? 12000;
+	// Sized for a complete single-page site (all sections + animations).
+	const maxTokens = opts.maxTokens ?? 16000;
 	// One stable session ID per generation ("conversation") for Go routing.
 	const sessionId =
 		typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -261,6 +278,11 @@ export async function generateWebsiteStream(opts: GenerateOptions): Promise<Gene
 	if (!html) {
 		throw new Error(
 			'The AI response did not contain a valid HTML document. Try again or simplify the brief.'
+		);
+	}
+	if (!isCompleteDocument(html)) {
+		throw new Error(
+			'The generation was cut off before finishing the page. Please try again — a shorter brief helps.'
 		);
 	}
 	return { html, model };

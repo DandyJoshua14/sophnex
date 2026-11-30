@@ -1,6 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, RequestEvent } from './$types';
 import { createClient } from '$lib/supabase/server';
+import { emailAlreadyRegistered, normalizeSignupEmail } from '$lib/auth/signup';
 import { friendlyError } from '$lib/ui/friendly-error';
 
 export async function load(event: RequestEvent) {
@@ -14,9 +15,7 @@ export const actions: Actions = {
 	signup: async (event) => {
 		const formData = await event.request.formData();
 		const full_name = String(formData.get('full_name') ?? '').trim();
-		const email = String(formData.get('email') ?? '')
-			.trim()
-			.toLowerCase();
+		const email = normalizeSignupEmail(formData.get('email'));
 		const password = String(formData.get('password') ?? '');
 
 		if (!full_name || !email || !password) {
@@ -27,6 +26,18 @@ export const actions: Actions = {
 		}
 
 		const supabase = createClient(event);
+
+		// Explicit backend duplicate check BEFORE creating anything, so a
+		// repeated signup gets a clear message regardless of the project's
+		// email-enumeration protection setting (which changes what signUp
+		// itself returns for existing emails). The auth.users unique
+		// constraint remains the final guard against simultaneous signups.
+		if (await emailAlreadyRegistered(supabase, email)) {
+			return fail(400, {
+				error: 'An account with this email already exists. Try signing in instead.'
+			});
+		}
+
 		const { data, error } = await supabase.auth.signUp({
 			email,
 			password,

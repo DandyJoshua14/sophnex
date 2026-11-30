@@ -27,12 +27,32 @@ const INTERNAL_PATTERNS = [
 
 const ALREADY_EXISTS = /duplicate key|already exists|unique constraint/i;
 
+function messageOf(error: unknown): string {
+	if (!error) return '';
+	if (typeof error === 'string') return error;
+	if (error instanceof Error) return error.message ?? '';
+	if (typeof error === 'object') {
+		const e = error as Record<string, unknown>;
+		// Supabase/PostgREST failures are plain objects, not Error instances.
+		if (typeof e.message === 'string' && e.message) return e.message;
+		if (typeof e.error === 'string' && e.error) return e.error;
+		if (typeof e.details === 'string' && e.details) return e.details;
+		try {
+			const json = JSON.stringify(e);
+			if (json && json !== '{}') return json;
+		} catch {
+			/* fall through to fallback */
+		}
+	}
+	return '';
+}
+
 export function friendlyError(
 	error: unknown,
 	fallback = 'Something went wrong. Please try again.'
 ): string {
-	const message = error instanceof Error ? error.message : String(error ?? '');
-	if (!message) return fallback;
+	const message = messageOf(error);
+	if (!message || message === '[object Object]') return fallback;
 	if (ALREADY_EXISTS.test(message)) {
 		return 'This already exists. Please check for duplicates and try again.';
 	}
