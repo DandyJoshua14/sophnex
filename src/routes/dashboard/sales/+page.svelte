@@ -15,7 +15,7 @@
 	<title>Sales – Dashboard</title>
 </svelte:head>
 
-<div class="mx-auto max-w-5xl">
+<div class="mx-auto max-w-5xl" data-tour="page-intro">
 	<h1 class="text-2xl font-bold text-[var(--text-primary)]">Sales</h1>
 	<p class="mt-1 text-sm text-[var(--text-muted)]">Record sales per shop and keep every order linked to its branch.</p>
 
@@ -39,7 +39,7 @@
 		</div>
 	</div>
 
-	<div class="mt-6 rounded-2xl border border-[var(--border)] bg-white p-6">
+	<div class="mt-6 rounded-2xl border border-[var(--border)] bg-white p-6" data-tour="record-form">
 		<h2 class="mb-4 text-sm font-semibold text-[var(--text-primary)]">Record sale</h2>
 		<form
 			method="POST"

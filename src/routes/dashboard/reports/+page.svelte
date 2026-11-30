@@ -57,11 +57,11 @@
 	<title>Reports – Dashboard</title>
 </svelte:head>
 
-<div class="mx-auto max-w-5xl">
+<div class="mx-auto max-w-5xl" data-tour="page-intro">
 	<h1 class="text-2xl font-bold text-[var(--text-primary)]">Reports</h1>
 	<p class="mt-1 text-sm text-[var(--text-muted)]">Centralised analytics — sales, shops and payment mix (last 60 days).</p>
 
-	<div class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+	<div class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4" data-tour="kpi-cards">
 		<div class="rounded-2xl border border-[var(--border)] bg-white p-5">
 			<p class="text-xs font-medium text-[var(--text-muted)]">Total sales</p>
 			<p class="mt-1 text-3xl font-bold text-[var(--text-primary)]">{fmt(total)}</p>

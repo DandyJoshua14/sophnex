@@ -35,7 +35,7 @@
 		<a href="/dashboard/staff" class="rounded-lg p-1.5 text-[var(--text-muted)] transition-colors hover:bg-[var(--brand-muted)] hover:text-[var(--text-primary)]" aria-label="Back to staff">←</a>
 		<h1 class="text-2xl font-bold tracking-tight text-[var(--text-primary)]">Add staff</h1>
 	</div>
-	<form method="POST" action="?/create" class="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] p-6 shadow-[var(--shadow)]">
+	<form method="POST" action="?/create" data-tour="record-form" class="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] p-6 shadow-[var(--shadow)]">
 		<div>
 			<label for="full_name" class="mb-1 block text-sm font-medium text-[var(--text-secondary)]">Full name</label>
 			<input id="full_name" name="full_name" type="text" required class="w-full rounded-xl border border-[var(--border)] px-3 py-2 text-sm shadow-[var(--shadow-sm)]" />

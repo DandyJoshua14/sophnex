@@ -18,11 +18,24 @@ export async function load(event: RequestEvent) {
 		console.error('Failed to load memberships:', e);
 	}
 
+	let tourState: Record<string, string> = {};
+	try {
+		const { data: profile } = await admin
+			.from('profiles')
+			.select('tour_state')
+			.eq('user_id', user.id)
+			.maybeSingle();
+		tourState = (profile as { tour_state?: Record<string, string> } | null)?.tour_state ?? {};
+	} catch (e) {
+		console.error('Failed to load tour state:', e);
+	}
+
 	if (!memberships.length) {
 		return {
 			user: {
 				email: user.email ?? '',
-				name: (user.user_metadata?.full_name as string) ?? user.email ?? 'User'
+				name: (user.user_metadata?.full_name as string) ?? user.email ?? 'User',
+				tourState
 			},
 			memberships: [],
 			activeOrg: null,
@@ -44,7 +57,8 @@ export async function load(event: RequestEvent) {
 	return {
 		user: {
 			email: user.email ?? '',
-			name: (user.user_metadata?.full_name as string) ?? user.email ?? 'User'
+			name: (user.user_metadata?.full_name as string) ?? user.email ?? 'User',
+			tourState
 		},
 		memberships,
 		activeOrg,

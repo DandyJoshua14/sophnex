@@ -29,7 +29,7 @@
 	<title>Reconciliation – Dashboard</title>
 </svelte:head>
 
-<div class="mx-auto max-w-5xl">
+<div class="mx-auto max-w-5xl" data-tour="page-intro">
 	<h1 class="text-2xl font-bold text-[var(--text-primary)]">Cash Reconciliation</h1>
 	<p class="mt-1 text-sm text-[var(--text-muted)]">Match cash activity per shop per day, then close the day.</p>
 
@@ -40,7 +40,7 @@
 		<div class="mt-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{form.success}</div>
 	{/if}
 
-	<div class="mt-6 rounded-2xl border border-[var(--border)] bg-white p-6">
+	<div class="mt-6 rounded-2xl border border-[var(--border)] bg-white p-6" data-tour="reconcile-panel">
 		<div class="flex flex-wrap gap-3">
 			<label class="flex flex-col gap-1 text-xs font-medium text-[var(--text-secondary)]">
 				Shop

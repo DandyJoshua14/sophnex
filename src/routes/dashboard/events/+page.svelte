@@ -29,13 +29,14 @@
 </svelte:head>
 
 <div class="mx-auto max-w-6xl">
-	<div class="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+	<div class="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between" data-tour="page-intro">
 		<div>
 			<h1 class="text-2xl font-bold text-[var(--text-primary)]">Events</h1>
 			<p class="mt-1 text-sm text-[var(--text-muted)]">Create and manage your events</p>
 		</div>
 		<a
 			href="/dashboard/events/new"
+			data-tour="primary-action"
 			class="inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:opacity-95"
 			style="background: linear-gradient(135deg, var(--brand) 0%, var(--brand-light) 100%);"
 		>
@@ -45,7 +46,7 @@
 	</div>
 
 	<!-- Metrics -->
-	<div class="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+	<div class="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4" data-tour="metrics">
 		<div class="rounded-2xl border border-[var(--border)] bg-white p-5 shadow-[var(--shadow-sm)]">
 			<div class="flex items-center gap-3">
 				<div class="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--brand)]/10">

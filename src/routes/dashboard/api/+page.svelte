@@ -46,7 +46,7 @@
 	<title>Developer API – Dashboard</title>
 </svelte:head>
 
-<div class="mx-auto max-w-4xl">
+<div class="mx-auto max-w-4xl" data-tour="page-intro">
 	<h1 class="text-2xl font-bold text-[var(--text-primary)]">Developer API</h1>
 	<p class="mt-1 text-sm text-[var(--text-muted)]">
 		Integrate business operations, sales and payment orchestration into your own applications.
@@ -63,7 +63,7 @@
 		<p class="mt-2 text-xs text-[var(--text-muted)]">These endpoints are rate-limited per project. Authenticated API keys are issued on request — contact support to get one for production use.</p>
 	</div>
 
-	<div class="mt-6 rounded-2xl border border-[var(--border)] bg-white p-6">
+	<div class="mt-6 rounded-2xl border border-[var(--border)] bg-white p-6" data-tour="endpoints-list">
 		<h2 class="mb-4 text-sm font-semibold text-[var(--text-primary)]">Endpoints</h2>
 		<div class="space-y-3">
 			{#each endpoints as ep}

@@ -7,7 +7,7 @@
 
 <div class="max-w-xl space-y-4">
 	<h1 class="text-2xl font-bold tracking-tight text-[var(--text-primary)]">New project</h1>
-	<form method="POST" action="?/create" class="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] p-6 shadow-[var(--shadow)]">
+	<form method="POST" action="?/create" data-tour="record-form" class="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] p-6 shadow-[var(--shadow)]">
 		<div>
 			<label for="name" class="mb-1 block text-sm font-medium text-[var(--text-secondary)]">Project name</label>
 			<input id="name" name="name" type="text" required class="w-full rounded-xl border border-[var(--border)] px-3 py-2 text-sm shadow-[var(--shadow-sm)]" />

@@ -114,13 +114,14 @@
 </svelte:head>
 
 <div class="min-w-0 space-y-6">
-	<div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+	<div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between" data-tour="page-intro">
 		<div class="min-w-0">
 			<h1 class="text-xl font-bold tracking-tight text-[var(--text-primary)] sm:text-2xl">Payments</h1>
 			<p class="mt-0.5 text-sm text-[var(--text-muted)]">Track and record payments</p>
 		</div>
 		<button
 			type="button"
+			data-tour="primary-action"
 			onclick={() => (addModalOpen = true)}
 			class="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl px-4 py-2.5 text-sm font-semibold text-white shadow-[var(--shadow)] transition-[var(--transition)] hover:opacity-95"
 			style="background: linear-gradient(135deg, var(--brand) 0%, var(--brand-light) 100%);"
@@ -129,7 +130,7 @@
 		</button>
 	</div>
 
-	<form method="get" action="/dashboard/payments" class="flex min-w-0 flex-wrap items-center gap-2">
+	<form method="get" action="/dashboard/payments" data-tour="filters" class="flex min-w-0 flex-wrap items-center gap-2">
 		<input type="text" name="q" value={data.search ?? ''} placeholder="Search by invoice or client" class="min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-white px-3 py-2 text-sm shadow-[var(--shadow-sm)] sm:min-w-[180px] sm:flex-initial" />
 		<input type="date" name="from" value={data.from ?? ''} class="min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-white px-3 py-2 text-sm shadow-[var(--shadow-sm)] sm:flex-initial" />
 		<input type="date" name="to" value={data.to ?? ''} class="min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-white px-3 py-2 text-sm shadow-[var(--shadow-sm)] sm:flex-initial" />

@@ -51,7 +51,7 @@
 		<div class="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{genError}</div>
 	{/if}
 
-	<div class="relative mt-6 overflow-hidden rounded-2xl border border-[var(--border)] bg-white p-6">
+	<div class="relative mt-6 overflow-hidden rounded-2xl border border-[var(--border)] bg-white p-6" data-tour="ai-studio">
 		<div
 			class="pointer-events-none absolute -top-24 right-0 h-64 w-64 rounded-full"
 			style="background: var(--gradient-glow);"

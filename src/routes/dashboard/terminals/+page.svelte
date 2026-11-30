@@ -11,7 +11,7 @@
 	<title>Terminals – Dashboard</title>
 </svelte:head>
 
-<div class="mx-auto max-w-5xl">
+<div class="mx-auto max-w-5xl" data-tour="page-intro">
 	<h1 class="text-2xl font-bold text-[var(--text-primary)]">POS Terminals</h1>
 	<p class="mt-1 text-sm text-[var(--text-muted)]">Connect physical terminals to the right shop and see which devices are ready.</p>
 
@@ -22,7 +22,7 @@
 		<div class="mt-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{form.success}</div>
 	{/if}
 
-	<div class="mt-6 rounded-2xl border border-[var(--border)] bg-white p-6">
+	<div class="mt-6 rounded-2xl border border-[var(--border)] bg-white p-6" data-tour="register-form">
 		<h2 class="mb-4 text-sm font-semibold text-[var(--text-primary)]">Register terminal</h2>
 		<form
 			method="POST"

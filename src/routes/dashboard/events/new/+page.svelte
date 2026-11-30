@@ -113,6 +113,7 @@
 	{/if}
 
 	<form
+		data-tour="record-form"
 		method="POST"
 		enctype="multipart/form-data"
 		use:enhance={() => {

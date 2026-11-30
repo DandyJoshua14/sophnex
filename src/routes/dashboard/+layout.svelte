@@ -5,6 +5,8 @@
 	import { fly } from 'svelte/transition';
 	import Toast from '$lib/components/Toast.svelte';
 	import PageLoader from '$lib/components/PageLoader.svelte';
+	import TourGuide from '$lib/onboarding/TourGuide.svelte';
+	import { canWrite } from '$lib/organisations/roles';
 
 	let { data, children } = $props();
 	let sidebarOpen = $state(true);
@@ -261,7 +263,11 @@
 				>
 			{/if}
 		{/snippet}
-		<nav class="flex-1 space-y-0.5 overflow-y-auto p-3" aria-label="Dashboard">
+		<nav
+			class="flex-1 space-y-0.5 overflow-y-auto p-3"
+			aria-label="Dashboard"
+			data-tour="sidebar-nav"
+		>
 			{#each navItems as item}
 				{#if item.kind === 'link'}
 					<a
@@ -407,7 +413,12 @@
 			<div class="min-w-0 flex-1 lg:flex-none"></div>
 
 			{#if data.memberships?.length > 1}
-				<form method="POST" action="/dashboard?/setOrg" class="hidden shrink-0 sm:block">
+				<form
+					method="POST"
+					action="/dashboard?/setOrg"
+					class="hidden shrink-0 sm:block"
+					data-tour="org-switcher"
+				>
 					<select
 						name="org_id"
 						onchange={(e) => (e.currentTarget.form as HTMLFormElement).requestSubmit()}
@@ -423,6 +434,7 @@
 				</form>
 			{:else if data.activeOrg}
 				<span
+					data-tour="org-switcher"
 					class="hidden shrink-0 truncate rounded-xl border border-[var(--border)] bg-white px-3 py-2 text-xs font-medium text-[var(--text-secondary)] sm:inline-block"
 				>
 					{data.activeOrg.name}
@@ -434,6 +446,7 @@
 				{#if data.user}
 					<button
 						type="button"
+						data-tour="user-menu"
 						onclick={() => (userMenuOpen = !userMenuOpen)}
 						class="flex min-h-[44px] items-center gap-2 rounded-xl border border-[var(--border)] bg-white px-2 py-2 shadow-[var(--shadow-sm)] transition-[var(--transition)] hover:border-[var(--brand)]/30 hover:shadow-[var(--shadow)] sm:px-3"
 						aria-expanded={userMenuOpen}
@@ -621,3 +634,4 @@
 {/if}
 
 <Toast />
+<TourGuide tourState={data.user?.tourState ?? {}} canWrite={canWrite(data.orgRole)} />

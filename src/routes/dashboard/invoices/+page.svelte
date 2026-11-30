@@ -114,7 +114,7 @@
 </svelte:head>
 
 <div class="min-w-0 space-y-6">
-	<div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+	<div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between" data-tour="page-intro">
 		<div class="min-w-0">
 			<h1 class="text-xl font-bold tracking-tight text-[var(--text-primary)] sm:text-2xl">
 				Invoices
@@ -123,6 +123,7 @@
 		</div>
 		<a
 			href="/dashboard/invoices/new"
+			data-tour="primary-action"
 			class="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl px-4 py-2.5 text-sm font-semibold text-white shadow-[var(--shadow)] transition-[var(--transition)] hover:opacity-95"
 			style="background: linear-gradient(135deg, var(--brand) 0%, var(--brand-light) 100%);"
 		>

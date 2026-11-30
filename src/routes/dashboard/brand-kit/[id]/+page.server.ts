@@ -4,19 +4,9 @@ import { createAdminClient } from '$lib/supabase/server';
 import { getRoleForOrg, getUserMemberships, resolveActiveOrgId } from '$lib/organisations/orgs';
 import { canWrite } from '$lib/organisations/roles';
 import { friendlyError } from '$lib/ui/friendly-error';
+import { slugify } from '$lib/brandkit/slug';
 
 const BUCKET = 'brandkit-sites';
-
-function slugify(name: string): string {
-	return (
-		name
-			.toLowerCase()
-			.trim()
-			.replace(/[^a-z0-9]+/g, '-')
-			.replace(/^-+|-+$/g, '')
-			.slice(0, 60) || `site-${Date.now().toString(36)}`
-	);
-}
 
 async function getOwnedProject(
 	admin: ReturnType<typeof createAdminClient>,
@@ -83,28 +73,38 @@ export const actions: Actions = {
 		const rawSlug = String(formData.get('slug') ?? '').trim();
 		const brief = (project as { brief?: { business_name?: string } | null }).brief;
 		const baseSlug = slugify(rawSlug || brief?.business_name || (project as { name: string }).name);
+		// The slug column is globally unique, so the index is the final
+		// arbiter: attempt the update and retry on a unique violation. This
+		// closes the check-then-publish race where two publishers pass the
+		// pre-check for the same slug at the same time.
+		const projectId = (project as { id: string }).id;
+		const versionNo = (latest as { version_no: number }).version_no;
 		let slug = baseSlug;
-		for (let i = 0; i < 10; i++) {
-			const { data: clash } = await admin
+		let published = false;
+		for (let attempt = 0; attempt < 12 && !published; attempt++) {
+			const { error } = await admin
 				.from('brandkit_projects')
-				.select('id')
-				.eq('slug', slug)
-				.maybeSingle();
-			if (!clash || (clash as { id: string }).id === (project as { id: string }).id) break;
-			slug = `${baseSlug}-${Math.random().toString(36).slice(2, 6)}`;
+				.update({
+					slug,
+					is_published: true,
+					published_version: versionNo,
+					published_at: new Date().toISOString()
+				})
+				.eq('id', projectId)
+				.eq('org_id', activeOrgId);
+			if (!error) {
+				published = true;
+				break;
+			}
+			if ((error as { code?: string }).code === '23505') {
+				// Lost a race (or the pre-check went stale) — try a numbered variant.
+				slug = `${baseSlug.slice(0, 56)}-${attempt + 2}`;
+				continue;
+			}
+			return fail(400, { error: friendlyError(error) });
 		}
-
-		const { error } = await admin
-			.from('brandkit_projects')
-			.update({
-				slug,
-				is_published: true,
-				published_version: (latest as { version_no: number }).version_no,
-				published_at: new Date().toISOString()
-			})
-			.eq('id', (project as { id: string }).id)
-			.eq('org_id', activeOrgId);
-		if (error) return fail(400, { error: friendlyError(error) });
+		if (!published)
+			return fail(409, { error: 'That address was just taken. Try a different slug.' });
 		return { success: `Published at /sites/${slug}`, slug };
 	},
 	unpublish: async (event) => {

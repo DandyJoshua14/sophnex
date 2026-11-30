@@ -4,6 +4,7 @@
 	import { page } from '$app/stores';
 	import { onDestroy } from 'svelte';
 	import { streamGenerate } from '$lib/brandkit/generate-client';
+	import { isValidSlug, slugify } from '$lib/brandkit/slug';
 
 	let { data, form } = $props();
 
@@ -24,6 +25,17 @@
 	let regenProgress = $state('');
 	let regenError = $state<string | null>(null);
 	let copied = $state<string | null>(null);
+
+	// Publish slug: existing slug wins; otherwise auto-suggest from the
+	// business name. The server re-validates and owns uniqueness.
+	let slugInput = $state('');
+	let slugTouched = $state(false);
+	let slugInitialised = $state(false);
+	let slugCheck = $state<{
+		state: 'idle' | 'checking' | 'free' | 'taken' | 'invalid';
+		suggestion?: string;
+	}>({ state: 'idle' });
+	let slugTimer: ReturnType<typeof setTimeout> | null = null;
 
 	function revokePreview() {
 		if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -112,6 +124,58 @@
 		}
 	}
 
+	// Auto-fill the slug once: existing slug first, else a suggestion from
+	// the business name. Never clobbers the user's own edits.
+	$effect(() => {
+		if (!slugInitialised && project) {
+			slugInput = project.slug ?? '';
+			slugInitialised = true;
+		}
+		if (slugInitialised && !slugTouched && !slugInput && brief.business_name) {
+			slugInput = slugify(brief.business_name);
+		}
+	});
+
+	// Live availability check (debounced). Advisory — publish re-validates.
+	$effect(() => {
+		const value = slugInput;
+		const pid = project?.id;
+		if (slugTimer) clearTimeout(slugTimer);
+		if (!value) {
+			slugCheck = { state: 'idle' };
+			return;
+		}
+		if (!isValidSlug(value)) {
+			slugCheck = { state: 'invalid' };
+			return;
+		}
+		slugCheck = { state: 'checking' };
+		slugTimer = setTimeout(async () => {
+			try {
+				const res = await fetch(
+					`/api/brandkit/slug?slug=${encodeURIComponent(value)}${pid ? `&projectId=${pid}` : ''}`
+				);
+				const body = await res.json();
+				if (!res.ok) throw new Error(body.error || 'Check failed.');
+				slugCheck = body.available
+					? { state: 'free' }
+					: { state: 'taken', suggestion: body.suggestion };
+			} catch {
+				slugCheck = { state: 'idle' };
+			}
+		});
+		return () => {
+			if (slugTimer) clearTimeout(slugTimer);
+		};
+	});
+
+	function useSuggestion() {
+		if (slugCheck.suggestion) {
+			slugTouched = true;
+			slugInput = slugCheck.suggestion;
+		}
+	}
+
 	function copy(text: string, key: string) {
 		navigator.clipboard.writeText(text).then(
 			() => {
@@ -162,6 +226,7 @@
 	<div class="mt-6 grid gap-6 lg:grid-cols-3">
 		<!-- In-app browser (spans 2/3 — a website preview needs the width) -->
 		<div
+			data-tour="site-preview"
 			class="overflow-hidden rounded-2xl border border-[var(--border)] bg-white shadow-[var(--shadow)] lg:col-span-2"
 		>
 			<div
@@ -285,7 +350,7 @@
 
 		<!-- Versions + publish -->
 		<div class="space-y-6">
-			<div class="rounded-2xl border border-[var(--border)] bg-white p-5">
+			<div class="rounded-2xl border border-[var(--border)] bg-white p-5" data-tour="versions-list">
 				<h2 class="mb-3 text-sm font-semibold text-[var(--text-primary)]">Versions</h2>
 				{#if versions.length === 0}
 					<p class="text-sm text-[var(--text-muted)]">No versions yet. Generate one below.</p>
@@ -316,7 +381,10 @@
 			</div>
 
 			{#if data.canWrite}
-				<div class="rounded-2xl border border-[var(--border)] bg-white p-5">
+				<div
+					class="rounded-2xl border border-[var(--border)] bg-white p-5"
+					data-tour="publish-panel"
+				>
 					<h2 class="mb-1 text-sm font-semibold text-[var(--text-primary)]">Publish live</h2>
 					{#if liveUrl}
 						<div class="mb-3 flex items-center gap-2">
@@ -335,20 +403,47 @@
 					<form method="POST" action="?/publish" use:enhance class="flex gap-2">
 						<input
 							name="slug"
-							value={project?.slug ?? ''}
+							bind:value={slugInput}
+							oninput={() => (slugTouched = true)}
 							placeholder="acme-bakery"
 							pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
+							maxlength="60"
 							title="Lowercase letters, numbers and hyphens"
+							aria-describedby="slug-status"
 							class="min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-white px-3 py-2 text-sm"
 						/>
 						<button type="submit" class="btn-ai shrink-0 rounded-xl px-4 py-2 text-sm font-semibold"
 							>{project?.is_published ? 'Republish' : 'Publish'}</button
 						>
 					</form>
-					<p class="mt-2 text-[11px] text-[var(--text-muted)]">
-						Goes live at {`${$page.url.origin}/sites/[slug]`}. Republishing points it at the newest
-						version.
-					</p>
+					<div id="slug-status" class="mt-2 text-[11px]" aria-live="polite">
+						{#if slugCheck.state === 'checking'}
+							<span class="text-[var(--text-muted)]">Checking availability…</span>
+						{:else if slugCheck.state === 'free' && slugInput}
+							<span class="font-medium text-emerald-700"
+								>✓ Available — your site will live at /sites/{slugInput}</span
+							>
+						{:else if slugCheck.state === 'taken'}
+							<span class="font-medium text-red-600"
+								>That address is taken.{#if slugCheck.suggestion}
+									<button
+										type="button"
+										onclick={useSuggestion}
+										class="ml-1 underline hover:no-underline"
+										>Use {slugCheck.suggestion} instead</button
+									>{/if}</span
+							>
+						{:else if slugCheck.state === 'invalid'}
+							<span class="text-[var(--text-muted)]"
+								>Lowercase letters, numbers and hyphens only.</span
+							>
+						{:else}
+							<span class="text-[var(--text-muted)]">
+								Goes live at {`${$page.url.origin}/sites/[slug]`}. Republishing points it at the
+								newest version.
+							</span>
+						{/if}
+					</div>
 					{#if project?.is_published}
 						<form method="POST" action="?/unpublish" use:enhance class="mt-2">
 							<button

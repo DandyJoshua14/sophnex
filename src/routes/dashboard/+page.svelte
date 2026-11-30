@@ -21,7 +21,7 @@ import type { PaymentRecord } from '$lib/db/types';
 		<p class="mt-1 text-sm text-[var(--text-muted)]">Summary of your operations</p>
 	</div>
 
-	<div class="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-4">
+	<div class="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-4" data-tour="stat-cards">
 		<div class="min-w-0">
 			<DashboardCard title="Total Revenue" value={formatCurrency(data.revenue ?? 0)} subtitle="Paid invoices" href="/dashboard/payments" />
 		</div>

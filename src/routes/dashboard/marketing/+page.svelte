@@ -44,6 +44,7 @@
 
 	<!-- Tabs -->
 	<div
+		data-tour="marketing-tabs"
 		class="mt-6 flex gap-1 overflow-x-auto rounded-xl border border-[var(--border)] bg-white p-1"
 	>
 		{#each [{ id: 'leads', label: `Leads (${(data.leads ?? []).length})` }, { id: 'emails', label: 'Emails' }, { id: 'contacts', label: 'Contacts' }, { id: 'providers', label: 'Providers' }] as tab}
@@ -61,7 +62,7 @@
 	</div>
 
 	{#if activeTab === 'leads'}
-		<div class="mt-6">
+		<div class="mt-6" data-tour="leads-panel">
 			{#if data.leadsError}
 				<div
 					class="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-800"

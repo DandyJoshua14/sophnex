@@ -6,7 +6,7 @@
 	<title>New invoice – Dashboard</title>
 </svelte:head>
 
-<div class="max-w-4xl">
+<div class="max-w-4xl" data-tour="record-form">
 	<header class="mb-6">
 		<h1 class="text-2xl font-bold text-slate-900">Create invoice</h1>
 		<p class="mt-1 text-slate-600">Invoice ID will be generated on save.</p>

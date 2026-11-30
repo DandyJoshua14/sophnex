@@ -22,13 +22,14 @@
 </svelte:head>
 
 <div class="min-w-0 space-y-6 sm:space-y-8">
-	<div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+	<div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between" data-tour="page-intro">
 		<div class="min-w-0">
 			<h1 class="text-xl font-bold tracking-tight text-[var(--text-primary)] sm:text-2xl">Projects</h1>
 			<p class="mt-1 text-sm text-[var(--text-muted)]">Track projects and budgets</p>
 		</div>
 		<a
 			href="/dashboard/projects/new"
+			data-tour="primary-action"
 			class="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl px-4 py-2.5 text-sm font-semibold text-white shadow-[var(--shadow)] transition-[var(--transition)] hover:opacity-95 sm:px-5"
 			style="background: linear-gradient(135deg, var(--brand) 0%, var(--brand-light) 100%);"
 		>
@@ -47,7 +48,7 @@
 		<button type="submit" class="min-h-[44px] flex-1 rounded-xl border border-[var(--border)] bg-white px-4 py-2.5 text-sm font-medium text-[var(--text-primary)] shadow-[var(--shadow-sm)] hover:bg-[var(--brand-muted)] sm:flex-initial">Filter</button>
 	</form>
 
-	<div class="min-w-0 overflow-x-auto rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] shadow-[var(--shadow)]" style="-webkit-overflow-scrolling: touch;">
+	<div class="min-w-0 overflow-x-auto rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] shadow-[var(--shadow)]" data-tour="records-table" style="-webkit-overflow-scrolling: touch;">
 		<table class="min-w-[600px] divide-y divide-[var(--border)] text-left text-sm">
 			<thead>
 				<tr style="background: linear-gradient(90deg, var(--brand-muted) 0%, transparent 100%);">

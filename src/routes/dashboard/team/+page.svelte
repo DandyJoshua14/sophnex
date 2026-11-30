@@ -15,7 +15,7 @@
 	<title>Team – Dashboard</title>
 </svelte:head>
 
-<div class="mx-auto max-w-5xl">
+<div class="mx-auto max-w-5xl" data-tour="page-intro">
 	<div class="mb-6">
 		<h1 class="text-2xl font-bold text-[var(--text-primary)]">Team & Roles</h1>
 		<p class="mt-1 text-sm text-[var(--text-muted)]">
@@ -32,7 +32,7 @@
 	{/if}
 
 	{#if canManage}
-		<div class="mb-6 rounded-2xl border border-[var(--border)] bg-white p-6">
+		<div class="mb-6 rounded-2xl border border-[var(--border)] bg-white p-6" data-tour="create-user">
 			<h2 class="mb-1 text-sm font-semibold text-[var(--text-primary)]">Create organisation user</h2>
 			<p class="mb-4 text-xs text-[var(--text-muted)]">Users are created with email + password by the organisation. Share the password securely — it can only be changed here.</p>
 			<form
