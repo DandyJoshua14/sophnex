@@ -51,16 +51,21 @@ Describe a business and the AI builds a complete single-page website: preview it
 
 **Setup**
 
-1. Create an OpenCode Go API key (a service-account key is recommended for integrations) and add it to the server environment — never expose it to the browser:
+1. Create an OpenCode Go API key (a service-account key is recommended for integrations) and add it to the server environment — never expose it to the browser. The app spends this key exactly the way the Open Design desktop app does in its "BYOK OpenCode" connection: as the provider credential on a plain OpenAI-compatible `POST {baseURL}/chat/completions` call (provider id `open-design-byok` on the wire):
    ```sh
    OPENCODE_GO_API_KEY=oc_sk_your-key-here
-   # Optional overrides (defaults shown):
-   #OPENCODE_GO_API_URL=https://opencode.ai/inference/go
-   #OPENCODE_GO_MODEL=
+   # BYOK endpoint + explicit model (no silent defaults — generation fails
+   # loudly if the model is unset, mirroring the desktop BYOK form):
+   OPENDESIGN_BYOK_BASE_URL=https://opencode.ai/inference/go/openai/v1
+   OPENDESIGN_BYOK_MODEL=deepseek-v4.1-flash
+   # Optional: token budget per generation (default 24000). Reasoning models
+   # spend a large share thinking before writing, so keep this high enough for
+   # reasoning plus a complete page; lower it only to cap cost/latency.
+   #OPENDESIGN_BYOK_MAX_TOKENS=24000
    ```
 2. Apply migrations: `supabase db push` (or run `supabase/migrations/*_brandkit_sites.sql` in the SQL editor). This creates the private `brandkit-sites` storage bucket and the `brandkit_versions` / publish-column schema.
-3. Model selection is automatic unless overridden: with `OPENCODE_GO_MODEL` empty, the server queries the live Go catalog (`GET /inference/go/v1/models`) and picks Muse Spark 1.3 (hyphen/space-insensitive match) on an OpenAI-compatible chat-completions path. If Muse Spark is absent — e.g. no Go subscription, the "Allow paid endpoints that train on request data" workspace toggle is off, or a Meta region block — generation fails with an explicit message instead of silently swapping models. Set `OPENCODE_GO_MODEL` to pin a specific model ID.
-4. Every generation request sends `x-opencode-session` (one UUID per generation) and a `BizOne-BrandKit/1.0` User-Agent, as required by the Go API for routing. Missing headers return HTTP 400 (`MissingSessionID`).
+3. Model selection is explicit: `OPENDESIGN_BYOK_MODEL` is the raw model string from your working desktop BYOK connection (e.g. `deepseek-v4.1-flash`, or `muse-spark-1.3-contributor` where your Go subscription and region permit it — Contributor-tier models need the workspace "Allow paid endpoints that train on request data" toggle). There is no catalog auto-resolve and no silent model swap.
+4. Every generation request sends `x-opencode-session` (one UUID per generation, the web equivalent of the CLI's root session) as required by the Go gateway for routing. Missing/invalid sessions return HTTP 400 (`MissingSessionID`).
 
 **How it works**
 
@@ -68,6 +73,6 @@ Describe a business and the AI builds a complete single-page website: preview it
 - Generation streams over SSE (`POST /api/brandkit/generate`, owner/admin/member only) and each finished site is stored as a versioned file in Supabase Storage with the DB as the source of truth.
 - Published sites are served verbatim at `/sites/[slug]` (public route) inside a sandboxed top-level document (`Content-Security-Policy: sandbox allow-scripts`), so AI-authored markup cannot touch dashboard cookies or DOM.
 
-**Vercel note:** streaming keeps the function alive during long generations. If you hit function timeouts on very long briefs, raise `maxDuration` for the `/api/brandkit/generate` function in `vercel.json` and/or lower the token cap in `src/lib/brandkit/ai.ts`.
+**Vercel note:** streaming keeps the function alive during long generations. If you hit function timeouts on very long briefs, raise `maxDuration` for the `/api/brandkit/generate` function in `vercel.json` and/or lower the token cap (`OPENDESIGN_BYOK_MAX_TOKENS`, default 24000 in `src/lib/brandkit/byok.ts`).
 
 **Privacy note:** Contributor-tier models (Muse Spark) may use prompts and completions to train future models, subject to Meta's geographic policy. The dashboard shows a disclosure under the Generate button; don't put secrets or private data in briefs.

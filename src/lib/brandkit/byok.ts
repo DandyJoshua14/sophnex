@@ -1,0 +1,312 @@
+// Server-only OpenDesign-BYOK website client.
+// Never import this module (or any key) from browser code.
+//
+// This mirrors exactly what the Open Design desktop app puts on the wire
+// when it runs its "byok-opencode" agent against an OpenCode Go connection
+// (recovered from the shipped desktop bundle):
+//   provider id ......... "open-design-byok"
+//   transport ........... @ai-sdk/openai-compatible  =>  POST {baseURL}/chat/completions
+//   credential .......... the Go API key as the provider apiKey (Bearer)
+//   model ............... the raw model string, passed through untouched
+// The one addition versus the desktop CLI path is the `x-opencode-session`
+// header: the Go gateway rejects chat requests without a UUID session, and
+// the CLI normally mints that root session itself. We mint one UUID per
+// generation, which is the same routing semantic.
+
+import { env } from '$env/dynamic/private';
+
+// Traceability: matches the desktop daemon's BYOK_OPENCODE_PROVIDER_ID.
+export const BYOK_PROVIDER_ID = 'open-design-byok';
+
+const DEFAULT_BASE_URL = 'https://opencode.ai/inference/go/openai/v1';
+
+// ---------------------------------------------------------------------------
+// Configuration (server environment only)
+// ---------------------------------------------------------------------------
+
+function baseUrl(): string {
+	return (
+		env.OPENDESIGN_BYOK_BASE_URL ??
+		import.meta.env.OPENDESIGN_BYOK_BASE_URL ??
+		DEFAULT_BASE_URL
+	).replace(/\/+$/, '');
+}
+
+function apiKey(): string {
+	const key = env.OPENCODE_GO_API_KEY ?? import.meta.env.OPENCODE_GO_API_KEY ?? '';
+	if (!key) {
+		throw new Error(
+			'OPENCODE_GO_API_KEY is not configured. It is the BYOK provider credential — add it to the server environment (never to client code).'
+		);
+	}
+	return key;
+}
+
+// The desktop BYOK flow accepts no default model: an empty/"default" model
+// is rejected before anything runs. Same here — fail loud instead of
+// silently swapping models (billing, quality and training-data exposure
+// depend on the choice). Suggested values live in .env.example.
+function modelId(): string {
+	const model = (env.OPENDESIGN_BYOK_MODEL ?? import.meta.env.OPENDESIGN_BYOK_MODEL ?? '').trim();
+	if (!model || model.toLowerCase() === 'default') {
+		throw new Error(
+			'OPENDESIGN_BYOK_MODEL is not configured. Set it to the model string from your working Open Design desktop BYOK connection (e.g. deepseek-v4.1-flash).'
+		);
+	}
+	return model;
+}
+
+// ---------------------------------------------------------------------------
+// Pure helpers (unit-tested)
+// ---------------------------------------------------------------------------
+
+export interface ChatRequest {
+	url: string;
+	body: Record<string, unknown>;
+}
+
+/** Build the desktop-equivalent chat request (headers carry the secret). */
+export function buildChatRequest(
+	base: string,
+	model: string,
+	systemPrompt: string,
+	userBrief: string,
+	maxTokens: number
+): ChatRequest {
+	const root = base.replace(/\/+$/, '');
+	return {
+		url: `${root}/chat/completions`,
+		body: {
+			model,
+			messages: [
+				{ role: 'system', content: systemPrompt },
+				{ role: 'user', content: userBrief }
+			],
+			max_tokens: maxTokens,
+			stream: true
+		}
+	};
+}
+
+export function newSessionId(): string {
+	if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
+	return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+/** Extract the first fenced ```html block, tolerating truncation and fence variants. */
+export function extractHtmlDocument(raw: string): string | null {
+	let candidate = raw.trim();
+	// Prefer a complete fenced block, but also strip a leading fence opener
+	// when the closing fence is missing (truncated stream) so markers never
+	// leak into saved pages.
+	const fenced = candidate.match(/```(?:html)?\s*([\s\S]*?)```/i);
+	if (fenced) {
+		candidate = fenced[1].trim();
+	} else {
+		candidate = candidate
+			.replace(/^```(?:\w+)?\s*/i, '')
+			.replace(/```\s*$/, '')
+			.trim();
+	}
+	if (!/<html[\s>]/i.test(candidate)) return null;
+	return candidate;
+}
+
+/** A complete document must close the root element — otherwise the stream was cut off. */
+export function isCompleteDocument(html: string): boolean {
+	return /<\/html\s*>/i.test(html);
+}
+
+/** Pull text out of one OpenAI chat-completions SSE payload (+ gateway variants). */
+export function sseTextChunk(payload: string): string | null {
+	try {
+		const json = JSON.parse(payload);
+		const delta = json?.choices?.[0]?.delta?.content;
+		if (typeof delta === 'string' && delta) return delta;
+		const content = json?.choices?.[0]?.message?.content;
+		if (typeof content === 'string' && content) return content;
+		const outputText = json?.output_text;
+		if (typeof outputText === 'string' && outputText) return outputText;
+		const deltaText = json?.delta?.text;
+		if (typeof deltaText === 'string' && deltaText) return deltaText;
+	} catch {
+		/* not JSON — ignore */
+	}
+	return null;
+}
+
+/** Pull reasoning text out of one SSE payload (diagnostics only — never saved). */
+export function sseReasoningChunk(payload: string): string | null {
+	try {
+		const json = JSON.parse(payload);
+		const reasoning = json?.choices?.[0]?.delta?.reasoning_content;
+		if (typeof reasoning === 'string' && reasoning) return reasoning;
+	} catch {
+		/* not JSON — ignore */
+	}
+	return null;
+}
+
+export interface StreamStats {
+	chunks: number;
+	contentChars: number;
+	reasoningChars: number;
+	finishReason: string | null;
+}
+
+/** Human-readable one-liner for logs and error messages (no prompt content). */
+export function describeStreamStats(stats: StreamStats): string {
+	return (
+		`${stats.chunks} chunks, ${(stats.contentChars / 1024).toFixed(1)} KB page text, ` +
+		`${(stats.reasoningChars / 1024).toFixed(1)} KB reasoning, stop reason: ${stats.finishReason ?? 'unknown'}`
+	);
+}
+
+/** Surface the gateway's typed errors (e.g. MissingSessionID, EntitlementError) plainly. */
+export function gatewayErrorDetails(body: string): string {
+	try {
+		const json = JSON.parse(body) as {
+			type?: string;
+			error?: { type?: string; message?: string };
+			message?: string;
+		};
+		const kind = json?.error?.type ?? json?.type;
+		const message = json?.error?.message ?? json?.message;
+		if (kind || message) return [kind, message].filter(Boolean).join(': ');
+	} catch {
+		/* not JSON — fall through */
+	}
+	return body.slice(0, 200);
+}
+
+// ---------------------------------------------------------------------------
+// Streaming generation
+// ---------------------------------------------------------------------------
+
+export interface GenerateOptions {
+	systemPrompt: string;
+	userBrief: string;
+	maxTokens?: number;
+	onToken?: (text: string) => void;
+	signal?: AbortSignal;
+}
+
+export interface GenerateResult {
+	html: string;
+	model: string;
+	baseUrl: string;
+}
+
+/**
+ * Generate a website through the OpenDesign-BYOK path: stream tokens from
+ * POST {baseURL}/chat/completions (keeps serverless functions alive and
+ * drives client progress), then return the extracted single-file document.
+ */
+export async function generateWebsiteStream(opts: GenerateOptions): Promise<GenerateResult> {
+	const base = baseUrl();
+	const model = modelId();
+	// Reasoning models spend a large share of the budget thinking before
+	// writing: ~9-10k tokens of reasoning were observed before a single page.
+	// 24000 leaves room for that plus a complete ~40 KB page. Tunable via
+	// OPENDESIGN_BYOK_MAX_TOKENS without a code change.
+	const envCap = Number(
+		env.OPENDESIGN_BYOK_MAX_TOKENS ?? import.meta.env.OPENDESIGN_BYOK_MAX_TOKENS
+	);
+	const maxTokens =
+		opts.maxTokens ?? (Number.isFinite(envCap) && envCap > 0 ? Math.floor(envCap) : 24000);
+	// One stable UUID session per generation ("conversation") for Go routing —
+	// the web equivalent of the CLI's root session.
+	const sessionId = newSessionId();
+	const { url, body } = buildChatRequest(base, model, opts.systemPrompt, opts.userBrief, maxTokens);
+
+	const res = await fetch(url, {
+		method: 'POST',
+		headers: {
+			Authorization: `Bearer ${apiKey()}`,
+			'Content-Type': 'application/json',
+			'x-opencode-session': sessionId
+		},
+		body: JSON.stringify(body),
+		signal: opts.signal
+	});
+
+	if (!res.ok) {
+		const raw = await res.text().catch(() => '');
+		const details = gatewayErrorDetails(raw);
+		if (res.status === 401)
+			throw new Error(
+				`OpenCode Go rejected the API key (401). Check OPENCODE_GO_API_KEY. ${details}`
+			);
+		if (res.status === 403)
+			throw new Error(
+				`OpenCode Go refused the request (403): ${details || 'the model may require a paid plan or Go subscription.'}`
+			);
+		if (res.status === 429)
+			throw new Error(`OpenCode Go rate limit hit (429). Wait a moment and try again. ${details}`);
+		if (res.status === 400 && /MissingSessionID/i.test(details)) {
+			throw new Error(
+				'OpenCode Go requires a UUID x-opencode-session header (MissingSessionID). Update the app — this request was malformed.'
+			);
+		}
+		throw new Error(`Website generation request failed (${res.status}). ${details}`);
+	}
+	if (!res.body) throw new Error('The AI endpoint returned an empty response body.');
+
+	const reader = res.body.getReader();
+	const decoder = new TextDecoder();
+	let buffer = '';
+	let full = '';
+	const stats: StreamStats = { chunks: 0, contentChars: 0, reasoningChars: 0, finishReason: null };
+
+	for (;;) {
+		const { done, value } = await reader.read();
+		if (done) break;
+		buffer += decoder.decode(value, { stream: true });
+		const lines = buffer.split('\n');
+		buffer = lines.pop() ?? '';
+		for (const line of lines) {
+			const trimmed = line.trim();
+			if (!trimmed.startsWith('data:')) continue;
+			const payload = trimmed.slice(5).trim();
+			if (payload === '[DONE]') continue;
+			if (!payload) continue;
+			stats.chunks += 1;
+			try {
+				const json = JSON.parse(payload);
+				const reason = json?.choices?.[0]?.finish_reason;
+				if (typeof reason === 'string' && reason) stats.finishReason = reason;
+			} catch {
+				/* finish reason is best-effort */
+			}
+			const reasoning = sseReasoningChunk(payload);
+			if (reasoning) stats.reasoningChars += reasoning.length;
+			const text = sseTextChunk(payload);
+			if (text) {
+				full += text;
+				stats.contentChars += text.length;
+				opts.onToken?.(text);
+			}
+		}
+	}
+
+	const summary = describeStreamStats(stats);
+	console.info(`Brand Kit generation stream finished (${model}): ${summary}.`);
+
+	const html = extractHtmlDocument(full);
+	if (!html) {
+		if (stats.contentChars === 0 && stats.reasoningChars > 0) {
+			throw new Error(
+				`The AI spent its whole token budget thinking (${summary}) without writing any page text. Shorten the brief — fewer sections and services — and try again.`
+			);
+		}
+		throw new Error(
+			`The AI response did not contain a valid HTML document (${summary}). Try again or simplify the brief.`
+		);
+	}
+	if (!isCompleteDocument(html)) {
+		throw new Error(
+			`The generation was cut off before finishing the page (${summary}). Please try again — a shorter brief helps.`
+		);
+	}
+	return { html, model, baseUrl: base };
+}

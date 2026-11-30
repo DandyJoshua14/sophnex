@@ -4,7 +4,7 @@ import { createAdminClient, createClient } from '$lib/supabase/server';
 import { getRoleForOrg, getUserMemberships, resolveActiveOrgId } from '$lib/organisations/orgs';
 import { canWrite } from '$lib/organisations/roles';
 import { WEBSITE_SYSTEM_PROMPT } from '$lib/brandkit/system-prompt';
-import { generateWebsiteStream } from '$lib/brandkit/ai';
+import { generateWebsiteStream } from '$lib/brandkit/byok';
 
 const BUCKET = 'brandkit-sites';
 const MAX_INPUT_CHARS = 8000;
