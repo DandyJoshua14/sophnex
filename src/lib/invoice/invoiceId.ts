@@ -27,6 +27,18 @@ export function parseInvoiceId(id: string): { dateSegment: string; count: number
 }
 
 /**
+ * True when a Supabase/Postgres error is a unique-violation (SQLSTATE 23505),
+ * e.g. a same-day invoice ID race from a double submit.
+ */
+export function isDuplicateKeyError(error: unknown): boolean {
+	if (!error || typeof error !== 'object') return false;
+	const code = (error as { code?: unknown }).code;
+	if (code === '23505') return true;
+	const message = (error as { message?: unknown }).message;
+	return typeof message === 'string' && /duplicate key|already exists/i.test(message);
+}
+
+/**
  * Check if a string is a valid invoice ID format (INV-DDMMYY-COUNT).
  */
 export function isValidInvoiceId(id: string): boolean {

@@ -25,6 +25,7 @@ ANIMATIONS (raw vanilla JavaScript + CSS only, subtle and tasteful):
 - Respect prefers-reduced-motion: disable animations for users who request it.
 
 CONTENT RULES:
+- BUSINESS NAME — determine it yourself from the user request (it may differ from any hint given). Use the chosen name consistently: in <title> (format "Name" or "Name — short tagline"), the hero heading, the contact section and the footer. If the request states no usable name, use the placeholder [Business Name] and put an HTML comment <!-- TODO: replace with real business name --> directly above each use.
 - ALWAYS render this full structure, in order: sticky nav, hero (business name + tagline + primary call-to-action), about, services or menu/offerings, "Why [Business Name]", contact, footer with business name and year. Testimonials ONLY if supplied — never invent them.
 - Use ONLY the business facts provided in the user message. Never invent awards, addresses, phone numbers, prices, testimonials, statistics, or client names. Where a required section lacks details, render it anyway with clearly-marked placeholders: bracketed text like [Your phone number] or [Add your opening hours], plus an HTML comment <!-- TODO: replace with real ... --> directly above each placeholder block. Placeholders must be obviously unfinished — never present invented details as facts.
 - Responsive mobile-first layout. Semantic HTML, alt text on meaningful graphics, sufficient colour contrast, readable base font size.

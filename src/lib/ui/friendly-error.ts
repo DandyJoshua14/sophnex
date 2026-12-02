@@ -27,6 +27,10 @@ const INTERNAL_PATTERNS = [
 
 const ALREADY_EXISTS = /duplicate key|already exists|unique constraint/i;
 
+// RLS recursion (live policy drift) gets an actionable message instead of the
+// generic fallback — the user can't fix it, but the admin can.
+const RECURSION = /42P17|infinite recursion/i;
+
 function messageOf(error: unknown): string {
 	if (!error) return '';
 	if (typeof error === 'string') return error;
@@ -55,6 +59,9 @@ export function friendlyError(
 	if (!message || message === '[object Object]') return fallback;
 	if (ALREADY_EXISTS.test(message)) {
 		return 'This already exists. Please check for duplicates and try again.';
+	}
+	if (RECURSION.test(message)) {
+		return 'Access rules need repair — please contact your administrator.';
 	}
 	if (INTERNAL_PATTERNS.some((re) => re.test(message))) return fallback;
 	// Short, plain messages are safe to show (validation, permission wording).

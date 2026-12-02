@@ -1,6 +1,8 @@
 import { createClient } from '$lib/supabase/server';
 import { getInvoice, updateInvoiceStatus } from '$lib/invoice/db';
 import { insertPayment, getTotalPaidForInvoice } from '$lib/db/payments';
+import { getUserMemberships, resolveActiveOrgId, getRoleForOrg } from '$lib/organisations/orgs';
+import { canWrite } from '$lib/organisations/roles';
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 
@@ -19,6 +21,15 @@ export const POST: RequestHandler = async (event) => {
 	}
 
 	const supabase = createClient(event);
+	const {
+		data: { user }
+	} = await supabase.auth.getUser();
+	if (!user) return json({ error: 'Sign in to update invoices.' }, { status: 401 });
+	const memberships = await getUserMemberships(supabase, user.id);
+	const activeOrgId = resolveActiveOrgId(event.cookies.get('active_org'), memberships as never);
+	if (!activeOrgId || !canWrite(getRoleForOrg(memberships as never, activeOrgId))) {
+		return json({ error: 'Your role cannot update invoices.' }, { status: 403 });
+	}
 	if (status === 'paid') {
 		const inv = await getInvoice(supabase, id);
 		if (!inv) return json({ error: 'Invoice not found' }, { status: 404 });

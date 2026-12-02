@@ -1,6 +1,7 @@
 import { createClient } from '$lib/supabase/server';
 import { getInvoices, reconcileInvoiceStatus } from '$lib/invoice/db';
 import { getTotalPaidByInvoiceIds } from '$lib/db/payments';
+import { getUserMemberships, resolveActiveOrgId } from '$lib/organisations/orgs';
 import { friendlyError } from '$lib/ui/friendly-error';
 import type { RequestEvent } from '@sveltejs/kit';
 
@@ -18,13 +19,28 @@ export async function load(event: RequestEvent) {
 	const sortDir = (url.searchParams.get('dir') ?? 'desc') as 'asc' | 'desc';
 
 	try {
+		// Org scope: active org plus legacy untagged rows. Users without an
+		// organisation only see untagged rows.
+		let orgId: string | null = null;
+		try {
+			const {
+				data: { user }
+			} = await supabase.auth.getUser();
+			if (user) {
+				const memberships = await getUserMemberships(supabase, user.id);
+				orgId = resolveActiveOrgId(event.cookies.get('active_org'), memberships as never);
+			}
+		} catch (e) {
+			console.error('Failed to resolve invoice scope:', e);
+		}
 		const { data: invoices, total } = await getInvoices(supabase, {
 			limit,
 			offset,
 			status: status ?? undefined,
 			search: search || undefined,
 			sortBy,
-			sortDir
+			sortDir,
+			orgId
 		});
 
 		const ids = (invoices ?? []).map((inv) => inv.id);

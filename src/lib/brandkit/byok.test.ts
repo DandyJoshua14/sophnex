@@ -3,6 +3,7 @@ import {
 	BYOK_PROVIDER_ID,
 	buildChatRequest,
 	describeStreamStats,
+	extractBusinessName,
 	extractHtmlDocument,
 	gatewayErrorDetails,
 	isCompleteDocument,
@@ -83,6 +84,31 @@ describe('describeStreamStats', () => {
 				finishReason: 'length'
 			})
 		).toBe('10 chunks, 2.0 KB page text, 1.0 KB reasoning, stop reason: length');
+	});
+});
+
+describe('extractBusinessName', () => {
+	it('reads the title tag', () => {
+		expect(
+			extractBusinessName('<html><head><title>Acme Bakery</title></head></html>', 'hint')
+		).toBe('Acme Bakery');
+	});
+
+	it('strips taglines after separators', () => {
+		expect(
+			extractBusinessName('<title>Klickwise — Security Awareness Platform</title>', 'hint')
+		).toBe('Klickwise');
+		expect(extractBusinessName('<title>Event B | Modern Luxury Events</title>', 'hint')).toBe(
+			'Event B'
+		);
+		expect(extractBusinessName('<title>Joe’s Diner - Home</title>', 'hint')).toBe('Joe’s Diner');
+	});
+
+	it('falls back on placeholders and generic titles', () => {
+		expect(extractBusinessName('<title>[Business Name]</title>', 'hint')).toBe('hint');
+		expect(extractBusinessName('<title>Home</title>', 'hint')).toBe('hint');
+		expect(extractBusinessName('<html><body>no title</body></html>', 'hint')).toBe('hint');
+		expect(extractBusinessName('', 'hint')).toBe('hint');
 	});
 });
 

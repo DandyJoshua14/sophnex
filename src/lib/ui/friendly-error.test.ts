@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { friendlyError } from './friendly-error';
 
 describe('friendlyError', () => {
-	it('never returns "[object Object]" for Supabase-style error objects', () => {
+	it('maps RLS recursion (42P17) to an actionable admin message', () => {
 		const supabaseError = {
 			message: 'infinite recursion detected in policy for relation "organisation_members"',
 			details: null,
@@ -11,7 +11,9 @@ describe('friendlyError', () => {
 		};
 		const out = friendlyError(supabaseError, 'Fallback message.');
 		expect(out).not.toContain('[object Object]');
-		expect(out).toBe('Fallback message.');
+		expect(out).not.toContain('organisation_members');
+		expect(out).not.toContain('42P17');
+		expect(out).toBe('Access rules need repair — please contact your administrator.');
 	});
 
 	it('extracts messages from plain objects with safe text', () => {

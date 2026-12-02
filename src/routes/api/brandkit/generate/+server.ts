@@ -4,7 +4,7 @@ import { createAdminClient, createClient } from '$lib/supabase/server';
 import { getRoleForOrg, getUserMemberships, resolveActiveOrgId } from '$lib/organisations/orgs';
 import { canWrite } from '$lib/organisations/roles';
 import { WEBSITE_SYSTEM_PROMPT } from '$lib/brandkit/system-prompt';
-import { generateWebsiteStream } from '$lib/brandkit/byok';
+import { generateWebsiteStream, extractBusinessName } from '$lib/brandkit/byok';
 
 const BUCKET = 'brandkit-sites';
 const MAX_INPUT_CHARS = 8000;
@@ -68,8 +68,10 @@ export const POST: RequestHandler = async (event) => {
 		contact: str(body.contact),
 		generated_at: new Date().toISOString()
 	};
+	// The AI determines the true business name from the request — this line
+	// is only a hint. The saved name comes from the generated <title>.
 	const userBrief = [
-		`Business name: ${brief.business_name}`,
+		`Business name hint (verify against the request below — the request wins; if it names no business, use [Business Name]): ${brief.business_name}`,
 		brief.industry && `Industry: ${brief.industry}`,
 		brief.style && `Style: ${brief.style}`,
 		brief.colors && `Brand colors: ${brief.colors}`,
@@ -132,6 +134,12 @@ export const POST: RequestHandler = async (event) => {
 					});
 					model = usedModel;
 
+					// The AI determines the business name — read it back from
+					// the generated <title> and store it (project label, brief
+					// and the slug suggestion all follow it).
+					const aiName = extractBusinessName(html, brief.business_name);
+					const finalBrief = { ...brief, business_name: aiName, name_source: 'ai' };
+
 					const { data: latest } = await admin
 						.from('brandkit_versions')
 						.select('version_no')
@@ -163,6 +171,8 @@ export const POST: RequestHandler = async (event) => {
 					const { error: projectError } = await admin
 						.from('brandkit_projects')
 						.update({
+							name: `${aiName} website`,
+							brief: finalBrief,
 							status: 'generated',
 							website_json: { status: 'generated', model, version: nextNo }
 						})

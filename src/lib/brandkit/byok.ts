@@ -117,6 +117,29 @@ export function isCompleteDocument(html: string): boolean {
 	return /<\/html\s*>/i.test(html);
 }
 
+/**
+ * Determine the business name the AI chose, from the generated <title>.
+ * Titles follow the "Name" or "Name — tagline" format; placeholders and
+ * generic junk fall back to the provided fallback (usually the brief hint).
+ */
+export function extractBusinessName(html: string, fallback = ''): string {
+	const safeFallback = fallback.trim();
+	const m = html.match(/<title[^>]*>([\s\S]*?)<\/title\s*>/i);
+	const raw = (m?.[1] ?? '')
+		.replace(/<[^>]*>/g, ' ')
+		.replace(/\s+/g, ' ')
+		.trim();
+	if (!raw) return safeFallback;
+	const head = raw.split(/\s*[—–|·•:]\s*|\s+-\s+/)[0].trim();
+	const clean = head
+		.replace(/\s*\b(official\s+(website|site)|home\s?page|home|welcome)\b\.?$/i, '')
+		.trim();
+	if (!clean || /^\[.*\]$/.test(clean) || /^(home|website|untitled|my\s+business)$/i.test(clean)) {
+		return safeFallback;
+	}
+	return clean;
+}
+
 /** Pull text out of one OpenAI chat-completions SSE payload (+ gateway variants). */
 export function sseTextChunk(payload: string): string | null {
 	try {

@@ -1,5 +1,6 @@
 import { createClient } from '$lib/supabase/server';
 import { getStaff } from '$lib/db/staff';
+import { getUserMemberships, resolveActiveOrgId } from '$lib/organisations/orgs';
 import type { RequestEvent } from '@sveltejs/kit';
 
 export async function load(event: RequestEvent) {
@@ -13,12 +14,26 @@ export async function load(event: RequestEvent) {
 	const search = url.searchParams.get('q') ?? '';
 
 	try {
+		// Org scope: active org plus legacy untagged rows.
+		let orgId: string | null = null;
+		try {
+			const {
+				data: { user }
+			} = await supabase.auth.getUser();
+			if (user) {
+				const memberships = await getUserMemberships(supabase, user.id);
+				orgId = resolveActiveOrgId(event.cookies.get('active_org'), memberships as never);
+			}
+		} catch (e) {
+			console.error('Failed to resolve staff scope:', e);
+		}
 		const { data: staff, total } = await getStaff(supabase, {
 			limit,
 			offset,
 			role: role || undefined,
 			status: status ?? undefined,
-			search: search || undefined
+			search: search || undefined,
+			orgId
 		});
 		return {
 			staff,

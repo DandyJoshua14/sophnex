@@ -8,6 +8,52 @@
 -- RLS by design), and every policy calls the helpers instead of querying
 -- the membership table directly. Run in Supabase SQL Editor or via
 -- supabase db push. Safe to re-run: all statements are idempotent.
+--
+-- NOTE (live-DB lesson): some databases predate individual columns — an old
+-- bare table makes a later CREATE TABLE IF NOT EXISTS a silent no-op, so the
+-- column is missing even though "all migrations ran". The §0 guard block
+-- below adds every policy-referenced column explicitly before any policy is
+-- created, turning an obscure 42703 into a non-issue.
+
+-- ─── 0. Schema guards: every column referenced by the policies below ─
+-- Plain uuid, deliberately no FK: FK validation could fail on legacy rows,
+-- and policies don't need constraints. Missing TABLES abort loudly — a
+-- policy on a nonexistent table must fail visibly, never be skipped.
+do $$
+declare
+  rec record;
+begin
+  for rec in
+    select * from (values
+      ('brandkit_projects', 'org_id'),
+      ('marketing_connections', 'org_id'),
+      ('invoices', 'org_id'),
+      ('payments', 'org_id'),
+      ('projects', 'org_id'),
+      ('staff', 'org_id'),
+      ('events', 'org_id'),
+      ('event_registrations', 'org_id'),
+      ('branches', 'org_id'),
+      ('terminals', 'org_id'),
+      ('sales', 'org_id'),
+      ('cash_closures', 'org_id'),
+      ('event_ticket_types', 'event_id'),
+      ('event_custom_fields', 'event_id'),
+      ('event_discount_codes', 'event_id'),
+      ('event_checkins', 'registration_id'),
+      ('project_staff', 'project_id'),
+      ('tasks', 'project_id'),
+      ('project_expenses', 'project_id'),
+      ('project_calls', 'project_id'),
+      ('activity_logs', 'project_id')
+    ) as v(tbl, col)
+  loop
+    if to_regclass('public.' || rec.tbl) is null then
+      raise exception 'Table public.% does not exist — create it before applying RLS policies', rec.tbl;
+    end if;
+    execute format('alter table public.%I add column if not exists %I uuid', rec.tbl, rec.col);
+  end loop;
+end $$;
 
 -- ─── Helpers ─────────────────────────────────────────────────────
 -- Fixed search_path + revoked PUBLIC execute keep these safe to call from

@@ -9,6 +9,8 @@ export interface InvoiceListOpts {
 	search?: string;
 	sortBy?: 'date_created' | 'total_amount';
 	sortDir?: 'asc' | 'desc';
+	/** Scope to an organisation; legacy untagged rows (org_id null) stay visible. Null shows only untagged rows. */
+	orgId?: string | null;
 }
 
 export interface InvoiceRow {
@@ -33,15 +35,27 @@ export async function getInvoices(
 	client: SupabaseClient,
 	opts: InvoiceListOpts = {}
 ): Promise<{ data: InvoiceRecord[]; total: number }> {
-	const { limit = 20, offset = 0, status, search, sortBy = 'date_created', sortDir = 'desc' } = opts;
+	const {
+		limit = 20,
+		offset = 0,
+		status,
+		search,
+		sortBy = 'date_created',
+		sortDir = 'desc',
+		orgId
+	} = opts;
 	let q = client.from('invoices').select('*', { count: 'exact', head: false });
+	if (orgId) q = q.or(`org_id.eq.${orgId},org_id.is.null`);
+	else q = q.is('org_id', null);
 	if (status) q = q.eq('status', status);
 	if (search?.trim()) {
 		const t = search.trim();
 		q = q.or(`id.ilike.%${t}%,client_name.ilike.%${t}%`);
 	}
 	const orderCol = sortBy === 'total_amount' ? 'total_amount' : 'date_created';
-	const { data, error, count } = await q.order(orderCol, { ascending: sortDir === 'asc' }).range(offset, offset + limit - 1);
+	const { data, error, count } = await q
+		.order(orderCol, { ascending: sortDir === 'asc' })
+		.range(offset, offset + limit - 1);
 	if (error) throw error;
 	return { data: (data ?? []) as InvoiceRecord[], total: count ?? 0 };
 }
@@ -63,10 +77,7 @@ export async function getNextInvoiceId(client: SupabaseClient): Promise<string> 
 	const dateSegment = formatDateSegment(now);
 	const prefix = `INV-${dateSegment}-`;
 
-	const { data, error } = await client
-		.from('invoices')
-		.select('id')
-		.like('id', `${prefix}%`);
+	const { data, error } = await client.from('invoices').select('id').like('id', `${prefix}%`);
 
 	if (error) throw error;
 
@@ -78,7 +89,8 @@ export async function insertInvoice(
 	client: SupabaseClient,
 	id: string,
 	details: InvoiceDetails,
-	status: InvoiceStatus = 'unpaid'
+	status: InvoiceStatus = 'unpaid',
+	orgId?: string | null
 ): Promise<{ error: unknown }> {
 	const row = {
 		id,
@@ -88,7 +100,8 @@ export async function insertInvoice(
 		client_email: details.client.email,
 		status,
 		total_amount: details.total,
-		updated_at: new Date().toISOString()
+		updated_at: new Date().toISOString(),
+		org_id: orgId ?? null
 	};
 	const { error } = await client.from('invoices').insert(row);
 	return { error: error ?? null } as { error: unknown };
@@ -99,7 +112,10 @@ export async function updateInvoiceStatus(
 	id: string,
 	status: InvoiceStatus
 ): Promise<{ error: unknown }> {
-	const { error } = await client.from('invoices').update({ status, updated_at: new Date().toISOString() }).eq('id', id);
+	const { error } = await client
+		.from('invoices')
+		.update({ status, updated_at: new Date().toISOString() })
+		.eq('id', id);
 	return { error: error ?? null } as { error: unknown };
 }
 
@@ -117,7 +133,10 @@ export async function reconcileInvoiceStatus(
 	return updateInvoiceStatus(client, invoiceId, 'paid');
 }
 
-export async function deleteInvoice(client: SupabaseClient, id: string): Promise<{ error: unknown }> {
+export async function deleteInvoice(
+	client: SupabaseClient,
+	id: string
+): Promise<{ error: unknown }> {
 	const { error } = await client.from('invoices').delete().eq('id', id);
 	return { error: error ?? null } as { error: unknown };
 }

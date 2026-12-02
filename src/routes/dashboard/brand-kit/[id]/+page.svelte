@@ -494,7 +494,7 @@
 		<div class="rounded-2xl border border-[var(--border)] bg-white p-6">
 			<h2 class="mb-3 text-sm font-semibold text-[var(--text-primary)]">Brief</h2>
 			<dl class="space-y-2 text-sm">
-				{#each Object.entries(brief).filter(([, v]) => v) as [k, v]}
+				{#each Object.entries(brief).filter(([k, v]) => v && k !== 'name_source') as [k, v]}
 					<div class="flex gap-3">
 						<dt class="w-28 shrink-0 text-[var(--text-muted)] capitalize">
 							{k.replace(/_/g, ' ')}

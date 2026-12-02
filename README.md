@@ -69,7 +69,7 @@ Describe a business and the AI builds a complete single-page website: preview it
 
 **How it works**
 
-- The prompt is assembled server-side: a hidden system prompt (output contract: one self-contained `index.html`, inline CSS/JS only, no external calls) + the user's business info and free-text request appended as the user message. The system prompt is never sent to the browser.
+- The prompt is assembled server-side: a hidden system prompt (output contract: one self-contained `index.html`, inline CSS/JS only, no external calls) + the user's business info and free-text request appended as the user message. The system prompt is never sent to the browser. The AI determines the business name itself from the request; after generation the server reads it back from the page `<title>` and stores it as the project/brief name (driving the publish slug suggestion).
 - Generation streams over SSE (`POST /api/brandkit/generate`, owner/admin/member only) and each finished site is stored as a versioned file in Supabase Storage with the DB as the source of truth.
 - Published sites are served verbatim at `/sites/[slug]` (public route) inside a sandboxed top-level document (`Content-Security-Policy: sandbox allow-scripts`), so AI-authored markup cannot touch dashboard cookies or DOM.
 

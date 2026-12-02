@@ -1,4 +1,4 @@
-import { createClient } from '$lib/supabase/server';
+import { createAdminClient } from '$lib/supabase/server';
 import { getInvoice } from '$lib/invoice/db';
 import { getTotalPaidForInvoice } from '$lib/db/payments';
 import { isValidInvoiceId } from '$lib/invoice/invoiceId';
@@ -9,12 +9,15 @@ export async function load(event: RequestEvent) {
 	if (!id || !isValidInvoiceId(id)) {
 		return { invoice: null, notFound: true, invoiceId: id ?? '', totalPaid: 0 };
 	}
-	const supabase = createClient(event);
+	// Public share links stay public (no sign-in): the admin client reads any
+	// invoice, but drafts are never exposed — only sent/paid/unpaid invoices.
+	const admin = createAdminClient();
 	let invoice = null;
 	let totalPaid = 0;
 	try {
-		invoice = await getInvoice(supabase, id);
-		if (invoice) totalPaid = await getTotalPaidForInvoice(supabase, id);
+		invoice = await getInvoice(admin, id);
+		if (invoice && invoice.status === 'draft') invoice = null;
+		if (invoice) totalPaid = await getTotalPaidForInvoice(admin, id);
 	} catch (e) {
 		console.error(e);
 	}
