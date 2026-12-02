@@ -83,7 +83,10 @@ export function buildChatRequest(
 				{ role: 'user', content: userBrief }
 			],
 			max_tokens: maxTokens,
-			stream: true
+			stream: true,
+			// Ask for a final usage payload for quota metering; gateways that
+			// don't support it simply omit it (fallback: char-based estimate).
+			stream_options: { include_usage: true }
 		}
 	};
 }
@@ -170,18 +173,42 @@ export function sseReasoningChunk(payload: string): string | null {
 	return null;
 }
 
+/** Pull gateway-reported token usage out of one SSE payload, when present. */
+export function sseUsageChunk(payload: string): { promptTokens: number; completionTokens: number } | null {
+	try {
+		const json = JSON.parse(payload);
+		const usage = json?.usage;
+		if (usage && typeof usage === 'object') {
+			const promptTokens = Number(usage.prompt_tokens ?? 0);
+			const completionTokens = Number(usage.completion_tokens ?? 0);
+			if (Number.isFinite(promptTokens) && Number.isFinite(completionTokens)) {
+				return { promptTokens, completionTokens };
+			}
+		}
+	} catch {
+		/* not JSON — ignore */
+	}
+	return null;
+}
+
 export interface StreamStats {
 	chunks: number;
 	contentChars: number;
 	reasoningChars: number;
 	finishReason: string | null;
+	usagePromptTokens: number;
+	usageCompletionTokens: number;
 }
 
 /** Human-readable one-liner for logs and error messages (no prompt content). */
 export function describeStreamStats(stats: StreamStats): string {
+	const usage =
+		stats.usagePromptTokens > 0 || stats.usageCompletionTokens > 0
+			? `, usage: ${stats.usagePromptTokens} in / ${stats.usageCompletionTokens} out`
+			: '';
 	return (
 		`${stats.chunks} chunks, ${(stats.contentChars / 1024).toFixed(1)} KB page text, ` +
-		`${(stats.reasoningChars / 1024).toFixed(1)} KB reasoning, stop reason: ${stats.finishReason ?? 'unknown'}`
+		`${(stats.reasoningChars / 1024).toFixed(1)} KB reasoning, stop reason: ${stats.finishReason ?? 'unknown'}${usage}`
 	);
 }
 
@@ -211,6 +238,7 @@ export interface GenerateOptions {
 	userBrief: string;
 	maxTokens?: number;
 	onToken?: (text: string) => void;
+	onStatus?: (message: string) => void;
 	signal?: AbortSignal;
 }
 
@@ -218,37 +246,135 @@ export interface GenerateResult {
 	html: string;
 	model: string;
 	baseUrl: string;
+	/** True when a second continuation pass was needed to finish the page. */
+	continued: boolean;
+	/** Gateway-reported token usage, when the gateway sends it. */
+	usage: { promptTokens: number; completionTokens: number } | null;
+	/** Character counts for fallback estimates. */
+	contentChars: number;
+	reasoningChars: number;
+}
+
+// ---------------------------------------------------------------------------
+// Continuation: when a long page is cut off (finish_reason=length), resume
+// from the exact cut point instead of failing. One bounded extra pass.
+// ---------------------------------------------------------------------------
+
+const CONTINUATION_SYSTEM = `You are completing a cut-off single-page HTML website. Output ONLY the missing remainder as raw HTML: no fenced code blocks, no preamble, no explanation, no repetition of what already exists. Begin exactly where the partial page ends — even mid-tag or mid-word — and write through to the proper closing </body></html>. Keep the same design language, business name, and facts as the partial page. Never restate these instructions.`;
+
+/** Build the continuation request body content from a truncated partial page. */
+export function buildContinuationBrief(partialHtml: string): string {
+	return (
+		`PARTIAL PAGE (cut off mid-document — continue it):\n\n${partialHtml}\n\n` +
+		`Continue from the exact cut point above. Output only the missing remainder as raw HTML.`
+	);
+}
+
+/** Strip fence markers from continuation output (it should be raw HTML already). */
+export function stripContinuationFences(text: string): string {
+	return text
+		.trim()
+		.replace(/^```(?:html)?\s*/i, '')
+		.replace(/```\s*$/, '')
+		.trim();
 }
 
 /**
- * Generate a website through the OpenDesign-BYOK path: stream tokens from
- * POST {baseURL}/chat/completions (keeps serverless functions alive and
- * drives client progress), then return the extracted single-file document.
+ * Join a truncated first pass with its continuation. Guards against the model
+ * echoing the tail of the partial page: if the continuation starts with text
+ * already present at the end of part 1, the overlap is emitted once.
  */
-export async function generateWebsiteStream(opts: GenerateOptions): Promise<GenerateResult> {
-	const base = baseUrl();
-	const model = modelId();
-	// Reasoning models spend a large share of the budget thinking before
-	// writing: ~9-10k tokens of reasoning were observed before a single page.
-	// 24000 leaves room for that plus a complete ~40 KB page. Tunable via
-	// OPENDESIGN_BYOK_MAX_TOKENS without a code change.
-	const envCap = Number(
-		env.OPENDESIGN_BYOK_MAX_TOKENS ?? import.meta.env.OPENDESIGN_BYOK_MAX_TOKENS
-	);
-	const maxTokens =
-		opts.maxTokens ?? (Number.isFinite(envCap) && envCap > 0 ? Math.floor(envCap) : 24000);
-	// One stable UUID session per generation ("conversation") for Go routing —
-	// the web equivalent of the CLI's root session.
-	const sessionId = newSessionId();
-	const { url, body } = buildChatRequest(base, model, opts.systemPrompt, opts.userBrief, maxTokens);
+export function assembleContinuation(part1: string, part2raw: string): string {
+	const part2 = stripContinuationFences(part2raw);
+	if (!part2) return part1;
+	// Overlap window: last 500 chars of part 1 vs start of part 2. Any genuine
+	// suffix/prefix match is an echo worth collapsing (fresh content never
+	// repeats the tail verbatim); the 16-char floor avoids stripping tiny
+	// coincidences like a shared `>` or tag fragment.
+	const tail = part1.slice(-500);
+	const maxOverlap = Math.min(500, part2.length, tail.length);
+	const minOverlap = 16;
+	for (let len = maxOverlap; len >= minOverlap; len--) {
+		if (part2.startsWith(tail.slice(tail.length - len))) {
+			return part1 + part2.slice(len);
+		}
+	}
+	return part1 + part2;
+}
 
+/** True when the stream stopped on length with a real (but unfinished) page. */
+export function needsContinuation(fullText: string, stats: StreamStats): boolean {
+	if (stats.finishReason !== 'length') return false;
+	const partial = extractHtmlDocument(fullText);
+	return partial !== null && !isCompleteDocument(partial);
+}
+
+// ---------------------------------------------------------------------------
+// Revision: when a project already has a version, feed the current page back
+// in and revise it in place (default) instead of generating blind.
+// ---------------------------------------------------------------------------
+
+export interface RevisionInput {
+	previousHtml: string;
+	standingBrief: string;
+	userPrompt: string;
+}
+
+/** Build the revision user message: standing facts + current page + changes. */
+export function buildRevisionBrief(input: RevisionInput): string {
+	return (
+		`STANDING BRIEF (business facts — stay consistent with these):\n${input.standingBrief}\n\n` +
+		`CURRENT PAGE (revise this in place — do not rebuild from scratch unless the changes below explicitly ask for a fresh start such as "start over", "from scratch", "completely different", "new site", or "discard everything"):\n` +
+		`\`\`\`html\n${input.previousHtml}\n\`\`\`\n\n` +
+		`CHANGES REQUESTED (default: edit the current page above; start blank ONLY if explicitly asked):\n${input.userPrompt}`
+	);
+}
+
+function emptyStats(): StreamStats {
+	return {
+		chunks: 0,
+		contentChars: 0,
+		reasoningChars: 0,
+		finishReason: null,
+		usagePromptTokens: 0,
+		usageCompletionTokens: 0
+	};
+}
+
+function mergeStats(a: StreamStats, b: StreamStats): StreamStats {
+	return {
+		chunks: a.chunks + b.chunks,
+		contentChars: a.contentChars + b.contentChars,
+		reasoningChars: a.reasoningChars + b.reasoningChars,
+		finishReason: b.finishReason ?? a.finishReason,
+		usagePromptTokens: a.usagePromptTokens + b.usagePromptTokens,
+		usageCompletionTokens: a.usageCompletionTokens + b.usageCompletionTokens
+	};
+}
+
+/** POST one chat-completions request and stream its SSE body. Shared by both passes. */
+async function postChatCompletions(
+	base: string,
+	model: string,
+	systemPrompt: string,
+	userBrief: string,
+	maxTokens: number,
+	headers: Record<string, string>,
+	opts: GenerateOptions
+): Promise<{ full: string; stats: StreamStats }> {
+	const { url, body } = buildChatRequest(base, model, systemPrompt, userBrief, maxTokens);
+	return postChatCompletionsRaw(url, body, headers, opts);
+}
+
+async function postChatCompletionsRaw(
+	url: string,
+	body: Record<string, unknown>,
+	headers: Record<string, string>,
+	opts: GenerateOptions
+): Promise<{ full: string; stats: StreamStats }> {
 	const res = await fetch(url, {
 		method: 'POST',
-		headers: {
-			Authorization: `Bearer ${apiKey()}`,
-			'Content-Type': 'application/json',
-			'x-opencode-session': sessionId
-		},
+		headers,
 		body: JSON.stringify(body),
 		signal: opts.signal
 	});
@@ -279,7 +405,7 @@ export async function generateWebsiteStream(opts: GenerateOptions): Promise<Gene
 	const decoder = new TextDecoder();
 	let buffer = '';
 	let full = '';
-	const stats: StreamStats = { chunks: 0, contentChars: 0, reasoningChars: 0, finishReason: null };
+	const stats: StreamStats = emptyStats();
 
 	for (;;) {
 		const { done, value } = await reader.read();
@@ -301,6 +427,11 @@ export async function generateWebsiteStream(opts: GenerateOptions): Promise<Gene
 			} catch {
 				/* finish reason is best-effort */
 			}
+			const usage = sseUsageChunk(payload);
+			if (usage) {
+				stats.usagePromptTokens = usage.promptTokens;
+				stats.usageCompletionTokens = usage.completionTokens;
+			}
 			const reasoning = sseReasoningChunk(payload);
 			if (reasoning) stats.reasoningChars += reasoning.length;
 			const text = sseTextChunk(payload);
@@ -312,24 +443,97 @@ export async function generateWebsiteStream(opts: GenerateOptions): Promise<Gene
 		}
 	}
 
+	return { full, stats };
+}
+
+/**
+ * Generate a website through the OpenDesign-BYOK path: stream tokens from
+ * POST {baseURL}/chat/completions (keeps serverless functions alive and
+ * drives client progress), then return the extracted single-file document.
+ *
+ * Long pages that hit the token budget mid-document are resumed automatically
+ * with one bounded continuation pass before giving up.
+ */
+export async function generateWebsiteStream(opts: GenerateOptions): Promise<GenerateResult> {
+	const base = baseUrl();
+	const model = modelId();
+	// Reasoning models spend a large share of the budget thinking before
+	// writing: ~9-10k tokens of reasoning were observed before a single page.
+	// 24000 leaves room for that plus a complete ~40 KB page. Tunable via
+	// OPENDESIGN_BYOK_MAX_TOKENS without a code change.
+	const envCap = Number(
+		env.OPENDESIGN_BYOK_MAX_TOKENS ?? import.meta.env.OPENDESIGN_BYOK_MAX_TOKENS
+	);
+	const maxTokens =
+		opts.maxTokens ?? (Number.isFinite(envCap) && envCap > 0 ? Math.floor(envCap) : 24000);
+	// One stable UUID session per generation ("conversation") for Go routing —
+	// the web equivalent of the CLI's root session.
+	const sessionId = newSessionId();
+	const headers = {
+		Authorization: `Bearer ${apiKey()}`,
+		'Content-Type': 'application/json',
+		'x-opencode-session': sessionId
+	};
+
+	const first = await postChatCompletions(base, model, opts.systemPrompt, opts.userBrief, maxTokens, headers, opts);
+	let full = first.full;
+	let stats = first.stats;
+	let continued = false;
+
+	// Resume once when the page was cut off mid-document.
+	if (needsContinuation(full, stats)) {
+		const partial = extractHtmlDocument(full);
+		if (partial) {
+			opts.onStatus?.('First draft ran out of space — continuing where it stopped…');
+			const { url: contUrl, body: contBody } = buildChatRequest(
+				base,
+				model,
+				CONTINUATION_SYSTEM,
+				buildContinuationBrief(partial),
+				maxTokens
+			);
+			const second = await postChatCompletionsRaw(contUrl, contBody, headers, opts);
+			full = assembleContinuation(full, second.full);
+			stats = mergeStats(stats, second.stats);
+			continued = true;
+		}
+	}
+
 	const summary = describeStreamStats(stats);
-	console.info(`Brand Kit generation stream finished (${model}): ${summary}.`);
+	console.info(
+		`Brand Kit generation stream finished (${model}, continued: ${continued}): ${summary}.`
+	);
+
+	const usage =
+		stats.usagePromptTokens > 0 || stats.usageCompletionTokens > 0
+			? { promptTokens: stats.usagePromptTokens, completionTokens: stats.usageCompletionTokens }
+			: null;
 
 	const html = extractHtmlDocument(full);
 	if (!html) {
 		if (stats.contentChars === 0 && stats.reasoningChars > 0) {
 			throw new Error(
-				`The AI spent its whole token budget thinking (${summary}) without writing any page text. Shorten the brief — fewer sections and services — and try again.`
+				'The AI thought about your request but didn’t start writing the page. Simplify the brief — fewer sections and services — and try again.'
 			);
 		}
 		throw new Error(
-			`The AI response did not contain a valid HTML document (${summary}). Try again or simplify the brief.`
+			'The AI response didn’t contain a usable page. Simplify the brief and try again.'
 		);
 	}
 	if (!isCompleteDocument(html)) {
 		throw new Error(
-			`The generation was cut off before finishing the page (${summary}). Please try again — a shorter brief helps.`
+			'This website ran out of space before it finished — nothing was saved. ' +
+				'Try again with a shorter brief: fewer sections or services, plainer styling. ' +
+				'Tip: generate the core page first, then add extras with “Generate new version”.'
 		);
 	}
-	return { html, model, baseUrl: base };
+	return {
+		html,
+		model,
+		baseUrl: base,
+		continued,
+		usage,
+		contentChars: stats.contentChars,
+		reasoningChars: stats.reasoningChars
+	};
 }

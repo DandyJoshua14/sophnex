@@ -335,6 +335,22 @@ export const PAGE_TOURS: PageTour[] = [
 		]
 	},
 	{
+		route: '/dashboard/billing',
+		match: 'exact',
+		steps: [
+			{
+				target: '[data-tour="page-intro"]',
+				title: 'Billing',
+				body: 'Nothing to pay during the beta — website generation is free up to the daily token pool.'
+			},
+			{
+				target: '[data-tour="coming-soon"]',
+				title: 'Paid plans arrive here',
+				body: 'Stripe checkout and plan management will live on this page when paid tiers launch.'
+			}
+		]
+	},
+	{
 		route: '/dashboard/profile',
 		match: 'exact',
 		steps: [

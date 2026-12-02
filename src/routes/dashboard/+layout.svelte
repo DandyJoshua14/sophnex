@@ -74,7 +74,8 @@
 			icon: 'team',
 			children: [
 				{ href: '/dashboard/team', label: 'Team' },
-				{ href: '/dashboard/profile', label: 'Profile' }
+				{ href: '/dashboard/profile', label: 'Profile' },
+				{ href: '/dashboard/billing', label: 'Billing' }
 			]
 		}
 	];

@@ -26,6 +26,17 @@
 	let regenError = $state<string | null>(null);
 	let copied = $state<string | null>(null);
 
+	let quota = $state<{ remaining: number; cap: number } | null>(null);
+
+	$effect(() => {
+		fetch('/api/brandkit/quota')
+			.then((r) => r.json())
+			.then((j) => {
+				if (typeof j?.remaining === 'number' && typeof j?.cap === 'number') quota = j;
+			})
+			.catch(() => {});
+	});
+
 	// Publish slug: existing slug wins; otherwise auto-suggest from the
 	// business name. The server re-validates and owns uniqueness.
 	let slugInput = $state('');
@@ -463,8 +474,8 @@
 		<div class="mt-6 rounded-2xl border border-[var(--border)] bg-white p-6">
 			<h2 class="text-sm font-semibold text-[var(--text-primary)]">Generate a new version</h2>
 			<p class="mt-1 text-xs text-[var(--text-muted)]">
-				Describe the changes. Your original brief stays attached — only the new instructions steer
-				this version.
+				Describe the changes — the AI edits the current page in place. Say “start over” for a
+				brand-new design.
 			</p>
 			{#if regenError}
 				<div class="mt-3 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{regenError}</div>
@@ -485,6 +496,12 @@
 				>
 					{regenerating ? regenProgress || 'Generating…' : 'Generate new version'}
 				</button>
+				{#if quota}
+					<p class="mt-2 text-[11px] text-[var(--text-muted)]">
+						{(quota.remaining / 1000).toFixed(0)}K of {(quota.cap / 1000).toFixed(0)}K free tokens
+						left today.
+					</p>
+				{/if}
 			</form>
 		</div>
 	{/if}

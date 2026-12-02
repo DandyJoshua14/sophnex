@@ -11,6 +11,17 @@
 
 	let prompt = $state('');
 
+	let quota = $state<{ remaining: number; cap: number } | null>(null);
+
+	$effect(() => {
+		fetch('/api/brandkit/quota')
+			.then((r) => r.json())
+			.then((j) => {
+				if (typeof j?.remaining === 'number' && typeof j?.cap === 'number') quota = j;
+			})
+			.catch(() => {});
+	});
+
 	async function startGeneration(e: SubmitEvent) {
 		e.preventDefault();
 		genError = null;
@@ -51,7 +62,10 @@
 		<div class="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{genError}</div>
 	{/if}
 
-	<div class="relative mt-6 overflow-hidden rounded-2xl border border-[var(--border)] bg-white p-6" data-tour="ai-studio">
+	<div
+		class="relative mt-6 overflow-hidden rounded-2xl border border-[var(--border)] bg-white p-6"
+		data-tour="ai-studio"
+	>
 		<div
 			class="pointer-events-none absolute -top-24 right-0 h-64 w-64 rounded-full"
 			style="background: var(--gradient-glow);"
@@ -129,6 +143,12 @@
 				<p class="mt-2 text-xs text-[var(--text-muted)]">
 					AI-generated. Drafts may be used to train models per the provider's terms — don't include
 					secrets or private data.
+					{#if quota}
+						<span class="font-medium">
+							· {(quota.remaining / 1000).toFixed(0)}K of {(quota.cap / 1000).toFixed(0)}K free
+							tokens left today</span
+						>
+					{/if}
 				</p>
 			{/if}
 		</div>
