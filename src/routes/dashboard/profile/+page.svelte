@@ -132,6 +132,11 @@
 				<div>
 					<p class="text-sm font-semibold text-[var(--text-primary)]">{data.org.name}</p>
 					<p class="text-xs text-[var(--text-muted)]">/{data.org.slug}</p>
+					{#if data.org.default_phone_number}
+						<p class="text-xs text-[var(--text-muted)]">
+							Default WhatsApp: {data.org.default_phone_number}
+						</p>
+					{/if}
 				</div>
 			</div>
 			{#if data.orgIdForDisplay}

@@ -6,6 +6,7 @@ import { getPayments } from '$lib/db/payments';
 import { getProjects } from '$lib/db/projects';
 import { getStaff } from '$lib/db/staff';
 import { friendlyError } from '$lib/ui/friendly-error';
+import { normalizeNigerianWhatsApp } from '$lib/payments/paystack';
 import type { Actions, RequestEvent } from './$types';
 import type { ProjectRecord } from '$lib/db/types';
 
@@ -102,6 +103,18 @@ export const actions: Actions = {
 		const formData = await event.request.formData();
 		const name = String(formData.get('org_name') ?? '').trim();
 		if (!name) return fail(400, { error: 'Organisation name is required.' });
+		// The owner's WhatsApp number is the organisation default (payment alerts).
+		const phoneInput = String(formData.get('whatsapp_number') ?? '').trim();
+		const defaultPhone = normalizeNigerianWhatsApp(phoneInput);
+		if (!defaultPhone) {
+			return fail(400, {
+				error: 'Enter a valid Nigerian WhatsApp number — it receives payment alerts.'
+			});
+		}
+		const logoFile = formData.get('logo') as File | null;
+		if (logoFile && logoFile.size > 2 * 1024 * 1024) {
+			return fail(400, { error: 'Logo must be under 2MB.' });
+		}
 		const admin = createAdminClient();
 
 		const memberships = await getUserMemberships(admin, user.id);
@@ -125,9 +138,32 @@ export const actions: Actions = {
 			slug = `${baseSlug}-${Math.random().toString(36).slice(2, 6)}`;
 		}
 
+		const orgId = crypto.randomUUID();
+		let logoUrl: string | null = null;
+		if (logoFile && logoFile.size > 0) {
+			const ext =
+				(logoFile.name.split('.').pop() || 'png')
+					.toLowerCase()
+					.replace(/[^a-z0-9]/g, '')
+					.slice(0, 5) || 'png';
+			const path = `${orgId}/logo-${Date.now()}.${ext}`;
+			const { error: uploadError } = await admin.storage
+				.from('org-logos')
+				.upload(path, logoFile, { contentType: logoFile.type || 'image/png', upsert: true });
+			if (uploadError) return fail(400, { error: uploadError.message });
+			logoUrl = admin.storage.from('org-logos').getPublicUrl(path).data.publicUrl;
+		}
+
 		const { data: org, error: orgError } = await admin
 			.from('organisations')
-			.insert({ name, slug, created_by: user.id })
+			.insert({
+				id: orgId,
+				name,
+				slug,
+				created_by: user.id,
+				default_phone_number: defaultPhone,
+				logo_url: logoUrl
+			})
 			.select('id')
 			.single();
 		if (orgError) return fail(400, { error: orgError.message });

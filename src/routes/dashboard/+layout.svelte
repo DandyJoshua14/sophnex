@@ -5,6 +5,7 @@
 	import { fly } from 'svelte/transition';
 	import Toast from '$lib/components/Toast.svelte';
 	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
+	import Modal from '$lib/components/Modal.svelte';
 	import PageLoader from '$lib/components/PageLoader.svelte';
 	import TourGuide from '$lib/onboarding/TourGuide.svelte';
 	import { canWrite } from '$lib/organisations/roles';
@@ -15,6 +16,7 @@
 	let userMenuOpen = $state(false);
 	let createOrgError = $state<string | null>(null);
 	let creatingOrg = $state(false);
+	let finishSetupOpen = $state(false);
 	let resendingVerification = $state(false);
 	let verificationNotice = $state<string | null>(null);
 
@@ -580,49 +582,30 @@
 					</div>
 				{:else}
 					<div
-						class="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-4 text-sm text-amber-800"
+						class="mb-4 flex flex-col gap-3 rounded-2xl px-5 py-4 text-sm text-white shadow-[var(--shadow)] sm:flex-row sm:items-center"
+						style="background: var(--gradient-brand);"
 					>
-						<p class="font-semibold">Your account is not linked to an organisation yet.</p>
-						<p class="mt-1">
-							Create one now, or ask your organisation owner to add you as a member.
-						</p>
-						{#if createOrgError}
-							<p class="mt-2 font-medium text-red-700">{createOrgError}</p>
-						{/if}
-						<form
-							method="POST"
-							action="/dashboard?/createOrg"
-							use:enhance={() => {
+						<div class="min-w-0 flex-1">
+							<p class="font-semibold">Finish setting up your workspace</p>
+							<p class="mt-1 text-white/85">
+								Create your organisation and add your WhatsApp number — you'll receive payment
+								alerts there. Takes a minute.
+							</p>
+							{#if createOrgError}
+								<p class="mt-2 font-medium text-red-100">{createOrgError}</p>
+							{/if}
+						</div>
+						<button
+							type="button"
+							onclick={() => {
 								createOrgError = null;
-								creatingOrg = true;
-								return async ({ result, update }) => {
-									creatingOrg = false;
-									if (result.type === 'failure') {
-										createOrgError = String(
-											(result.data as any)?.error ?? 'Could not create organisation.'
-										);
-									} else {
-										await update({ reset: false });
-									}
-								};
+								finishSetupOpen = true;
 							}}
-							class="mt-3 flex flex-col gap-2 sm:flex-row"
+							class="shrink-0 rounded-xl bg-white px-5 py-2.5 text-sm font-bold shadow-[var(--shadow-sm)] hover:opacity-95"
+							style="color: #090138;"
 						>
-							<input
-								name="org_name"
-								required
-								placeholder="Organisation name"
-								disabled={creatingOrg}
-								class="flex-1 rounded-xl border border-amber-200 bg-white px-3 py-2 text-sm text-[var(--text-primary)] disabled:opacity-60"
-							/>
-							<button
-								type="submit"
-								disabled={creatingOrg}
-								class="rounded-xl bg-[var(--brand)] px-4 py-2 text-sm font-semibold text-white hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
-							>
-								{creatingOrg ? 'Creating…' : 'Create organisation'}
-							</button>
-						</form>
+							Finish setup
+						</button>
 					</div>
 				{/if}
 			{/if}
@@ -654,6 +637,109 @@
 		onclick={() => (userMenuOpen = false)}
 	></button>
 {/if}
+
+<Modal
+	open={finishSetupOpen && !!data.needsOrg && !!data.emailVerified}
+	title="Finish setup"
+	onclose={() => (finishSetupOpen = false)}
+>
+	<form
+		method="POST"
+		action="/dashboard?/createOrg"
+		enctype="multipart/form-data"
+		use:enhance={() => {
+			createOrgError = null;
+			creatingOrg = true;
+			return async ({ result, update }) => {
+				creatingOrg = false;
+				if (result.type === 'failure') {
+					createOrgError = String(
+						(result.data as { error?: string } | null)?.error ??
+							'Could not create organisation.'
+					);
+				} else {
+					finishSetupOpen = false;
+					await update({ reset: false });
+				}
+			};
+		}}
+		class="space-y-4"
+	>
+		<p class="text-sm text-[var(--text-secondary)]">
+			Two quick things and you're in: your organisation, and the WhatsApp number that receives
+			payment alerts.
+		</p>
+		{#if createOrgError}
+			<p class="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{createOrgError}</p>
+		{/if}
+		<div>
+			<label
+				for="setup-org-name"
+				class="mb-1 block text-sm font-medium text-[var(--text-secondary)]">Organisation name</label
+			>
+			<input
+				id="setup-org-name"
+				name="org_name"
+				required
+				placeholder="e.g. Acme Ventures Ltd"
+				disabled={creatingOrg}
+				class="w-full rounded-xl border border-[var(--border)] bg-white px-3 py-2.5 text-sm text-[var(--text-primary)] disabled:opacity-60"
+			/>
+		</div>
+		<div>
+			<label
+				for="setup-whatsapp"
+				class="mb-1 block text-sm font-medium text-[var(--text-secondary)]"
+				>WhatsApp phone number</label
+			>
+			<input
+				id="setup-whatsapp"
+				name="whatsapp_number"
+				type="tel"
+				required
+				inputmode="tel"
+				placeholder="e.g. 0803 123 4567"
+				disabled={creatingOrg}
+				class="w-full rounded-xl border border-[var(--border)] bg-white px-3 py-2.5 text-sm text-[var(--text-primary)] disabled:opacity-60"
+			/>
+			<p class="mt-1 text-xs text-[var(--text-muted)]">
+				This becomes your organisation's default number — it's needed to receive payment alerts on
+				WhatsApp when payments land on your terminals.
+			</p>
+		</div>
+		<div>
+			<label for="setup-logo" class="mb-1 block text-sm font-medium text-[var(--text-secondary)]"
+				>Organisation logo (optional)</label
+			>
+			<input
+				id="setup-logo"
+				name="logo"
+				type="file"
+				accept="image/*"
+				disabled={creatingOrg}
+				class="w-full text-sm text-[var(--text-secondary)] disabled:opacity-60"
+			/>
+			<p class="mt-1 text-xs text-[var(--text-muted)]">
+				Shown on your invoices. You can change it later from your profile.
+			</p>
+		</div>
+		<div class="flex justify-end gap-2 pt-1">
+			<button
+				type="button"
+				onclick={() => (finishSetupOpen = false)}
+				class="rounded-xl border border-[var(--border)] px-4 py-2 text-sm font-medium hover:bg-[var(--surface)]"
+				>Cancel</button
+			>
+			<button
+				type="submit"
+				disabled={creatingOrg}
+				class="rounded-xl bg-[var(--brand)] px-4 py-2.5 text-sm font-semibold text-white hover:opacity-95 disabled:opacity-60"
+			>
+				{creatingOrg ? 'Creating…' : 'Create organisation'}
+			</button>
+		</div>
+	</form>
+</Modal>
 
 <Toast />
 <TourGuide tourState={data.user?.tourState ?? {}} canWrite={canWrite(data.orgRole)} />

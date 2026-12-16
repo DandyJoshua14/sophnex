@@ -3,7 +3,8 @@ import type { Actions, RequestEvent } from './$types';
 import { requireOrgContext } from '$lib/organisations/server';
 import { canWrite } from '$lib/organisations/roles';
 import { friendlyError } from '$lib/ui/friendly-error';
-import { createVirtualTerminal } from '$lib/payments/paystack';
+import { env } from '$env/dynamic/private';
+import { createVirtualTerminal, normalizeNigerianWhatsApp } from '$lib/payments/paystack';
 import { syncVirtualTerminalDestinations } from '$lib/payments/virtual-terminal-sync';
 
 export async function load(event: RequestEvent) {
@@ -57,9 +58,12 @@ export const actions: Actions = {
 		if (!['active', 'inactive'].includes(status)) return fail(400, { error: 'Invalid status.' });
 		if (!['physical', 'virtual'].includes(kind))
 			return fail(400, { error: 'Invalid terminal kind.' });
-		// Virtual terminals are created for real on Paystack with NO
-		// destinations — WhatsApp numbers are synced later from the staff
-		// assigned to the terminal's shop (see virtual-terminal-sync).
+		// Virtual terminals are created for real on Paystack. The API requires
+		// at least one destination at creation, even though destinations are
+		// synced from shop staff afterwards — so we create with a temporary
+		// bootstrap number (env PAYSTACK_DEFAULT_DESTINATION, else any staff
+		// WhatsApp in this org, else a reserved placeholder), track it, then
+		// immediately sync it away (unassigned terminal => desired set empty).
 		let virtualFields: {
 			paystack_virtual_code: string | null;
 			virtual_account_number: string | null;
@@ -71,9 +75,39 @@ export const actions: Actions = {
 			virtual_account_name: null,
 			virtual_bank: null
 		};
+		let bootstrapNumber: string | null = null;
 		if (kind === 'virtual') {
+			// Priority: organisation default (owner's number from Finish Setup),
+			// then the PAYSTACK_DEFAULT_DESTINATION env fallback.
+			const { data: orgRow } = await admin
+				.from('organisations')
+				.select('default_phone_number')
+				.eq('id', orgId)
+				.maybeSingle();
+			bootstrapNumber =
+				normalizeNigerianWhatsApp(
+					(orgRow as { default_phone_number?: string | null } | null)?.default_phone_number ?? ''
+				) ??
+				normalizeNigerianWhatsApp(env.PAYSTACK_DEFAULT_DESTINATION ?? '') ??
+				normalizeNigerianWhatsApp(import.meta.env.PAYSTACK_DEFAULT_DESTINATION ?? '');
+			if (!bootstrapNumber) {
+				const { data: anyStaff } = await admin
+					.from('staff')
+					.select('whatsapp_number')
+					.eq('org_id', orgId)
+					.not('whatsapp_number', 'is', null)
+					.limit(5);
+				for (const s of (anyStaff ?? []) as { whatsapp_number?: string | null }[]) {
+					bootstrapNumber = normalizeNigerianWhatsApp(s.whatsapp_number ?? '');
+					if (bootstrapNumber) break;
+				}
+			}
+			if (!bootstrapNumber) bootstrapNumber = '+2348000000000';
 			try {
-				const created = await createVirtualTerminal({ name: label });
+				const created = await createVirtualTerminal({
+					name: label,
+					whatsappNumbers: [bootstrapNumber]
+				});
 				virtualFields = {
 					paystack_virtual_code: created.code,
 					virtual_account_number: created.dedicatedNuban.accountNumber,
@@ -89,16 +123,34 @@ export const actions: Actions = {
 			}
 		}
 		// Registration never assigns a shop — owners assign one later (see `assign`).
-		const { error } = await admin.from('terminals').insert({
-			org_id: orgId,
-			branch_id: null,
-			label,
-			status,
-			kind,
-			...virtualFields,
-			created_by: user.id
-		});
+		const { data: inserted, error } = await admin
+			.from('terminals')
+			.insert({
+				org_id: orgId,
+				branch_id: null,
+				label,
+				status,
+				kind,
+				...virtualFields,
+				created_by: user.id
+			})
+			.select('id')
+			.single();
 		if (error) return fail(400, { error: friendlyError(error) });
+		// Remove the temporary bootstrap destination now that the terminal
+		// exists (unassigned => desired set is empty). Tracked first so a
+		// failed unassign is retried by the next sync instead of orphaned.
+		const newId = (inserted as { id?: string } | null)?.id;
+		if (kind === 'virtual' && bootstrapNumber && newId) {
+			await admin.from('terminal_whatsapp_destinations').insert({
+				terminal_id: newId,
+				whatsapp_number: bootstrapNumber,
+				staff_id: null
+			});
+			await syncVirtualTerminalDestinations(admin, newId).catch((e) =>
+				console.error('Bootstrap destination removal failed:', e)
+			);
+		}
 		return { success: `Terminal "${label}" registered.` };
 	},
 	setStatus: async (event) => {
