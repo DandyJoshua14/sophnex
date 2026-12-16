@@ -1,6 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { createAdminClient, createClient } from '$lib/supabase/server';
 import { insertStaff, setStaffBranches } from '$lib/db/staff';
+import { syncBranchVirtualTerminals } from '$lib/payments/virtual-terminal-sync';
 import { getUserMemberships, resolveActiveOrgId, getRoleForOrg } from '$lib/organisations/orgs';
 import { canWrite, canManageMembers } from '$lib/organisations/roles';
 import { friendlyError } from '$lib/ui/friendly-error';
@@ -90,6 +91,13 @@ export const actions = {
 		if (id && branchIds.length > 0) {
 			const { error: linkError } = await setStaffBranches(admin, id, branchIds);
 			if (linkError) console.error('Failed to save staff shop assignments:', linkError);
+			// Existing virtual terminals at these shops pick up the new
+			// staffer's WhatsApp number as a destination automatically.
+			for (const bid of branchIds) {
+				await syncBranchVirtualTerminals(admin, bid).catch((e) =>
+					console.error('VT destination sync failed:', e)
+				);
+			}
 		}
 		redirect(303, '/dashboard/staff?added=1');
 	}

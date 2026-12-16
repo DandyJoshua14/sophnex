@@ -5,7 +5,6 @@
 	let terminals = $derived(data.terminals ?? []);
 	let branches = $derived(data.branches ?? []);
 	let busy = $state<string | null>(null);
-	let regKind = $state('physical');
 </script>
 
 <svelte:head>
@@ -81,38 +80,14 @@
 				<select
 					id="terminal-kind"
 					name="kind"
-					bind:value={regKind}
 					disabled={busy === 'create'}
-					title="Physical: POS device on the counter. Virtual: created on Paystack with a dedicated account number (needs a WhatsApp number)."
+					title="Physical: POS device on the counter. Virtual: created on Paystack with a dedicated account number; WhatsApp alerts sync from shop staff automatically."
 					class="w-full rounded-xl border border-[var(--border)] bg-white px-3 py-2.5 text-sm disabled:opacity-60"
 				>
 					<option value="physical">Physical terminal</option>
 					<option value="virtual">Virtual terminal</option>
 				</select>
 			</div>
-			{#if regKind === 'virtual'}
-				<div>
-					<label
-						for="terminal-whatsapp"
-						class="mb-1 block text-sm font-medium text-[var(--text-secondary)]"
-						>WhatsApp number</label
-					>
-					<input
-						id="terminal-whatsapp"
-						name="whatsapp"
-						type="tel"
-						required
-						inputmode="tel"
-						placeholder="e.g. 0803 123 4567"
-						disabled={busy === 'create'}
-						class="w-full rounded-xl border border-[var(--border)] bg-white px-3 py-2.5 text-sm disabled:opacity-60"
-					/>
-					<p class="mt-1 text-xs text-[var(--text-muted)]">
-						Receives payment alerts on WhatsApp. A Paystack account number is created for this
-						terminal.
-					</p>
-				</div>
-			{/if}
 			<div class="flex items-end">
 				<button
 					type="submit"
@@ -125,7 +100,8 @@
 		</form>
 		<p class="mt-3 text-xs text-[var(--text-muted)]">
 			New terminals start unassigned. Only organisation owners assign them to a shop afterwards
-			(Shop column below).
+			(Shop column below) — virtual terminals then automatically alert the WhatsApp numbers of all
+			staff assigned to that shop.
 		</p>
 	</div>
 
@@ -153,6 +129,9 @@
 										title="Paystack dedicated account number"
 									>
 										{t.virtual_account_number}
+									</span>
+									<span class="block text-[11px] text-[var(--text-muted)]">
+										{t.dest_count ?? 0} WhatsApp alert{t.dest_count === 1 ? '' : 's'}
 									</span>
 								{/if}
 							</td>

@@ -156,19 +156,46 @@ export interface CreatedVirtualTerminal {
  */
 export async function createVirtualTerminal(opts: {
 	name: string;
-	whatsappNumbers: string[];
+	whatsappNumbers?: string[];
 }): Promise<CreatedVirtualTerminal> {
+	const body: Record<string, unknown> = { name: opts.name };
+	// Destinations are synced later from shop staff assignments — creation
+	// itself needs none (omitted entirely when empty).
+	if (opts.whatsappNumbers && opts.whatsappNumbers.length > 0) {
+		body.destinations = opts.whatsappNumbers.map((target) => ({ target }));
+	}
 	const data = await paystackFetch<{
 		code?: string;
 		paymentMethods?: unknown;
 	}>('/virtual_terminal', {
 		method: 'POST',
-		body: JSON.stringify({
-			name: opts.name,
-			destinations: opts.whatsappNumbers.map((target) => ({ target }))
-		})
+		body: JSON.stringify(body)
 	});
 	const code = (data.code ?? '').trim();
 	if (!code) throw new Error('Paystack did not return a virtual terminal code.');
 	return { code, dedicatedNuban: extractDedicatedNuban(data.paymentMethods) };
+}
+
+/** Assign WhatsApp destinations to a virtual terminal (batch). */
+export async function assignVirtualTerminalDestinations(
+	code: string,
+	destinations: { target: string; name?: string | null }[]
+): Promise<void> {
+	if (destinations.length === 0) return;
+	await paystackFetch(`/virtual_terminal/${encodeURIComponent(code)}/destination/assign`, {
+		method: 'POST',
+		body: JSON.stringify({ destinations })
+	});
+}
+
+/** Remove WhatsApp destinations from a virtual terminal (batch). */
+export async function unassignVirtualTerminalDestinations(
+	code: string,
+	targets: string[]
+): Promise<void> {
+	if (targets.length === 0) return;
+	await paystackFetch(`/virtual_terminal/${encodeURIComponent(code)}/destination/unassign`, {
+		method: 'POST',
+		body: JSON.stringify({ targets })
+	});
 }

@@ -3,7 +3,8 @@ import type { Actions, RequestEvent } from './$types';
 import { requireOrgContext } from '$lib/organisations/server';
 import { canWrite } from '$lib/organisations/roles';
 import { friendlyError } from '$lib/ui/friendly-error';
-import { createVirtualTerminal, normalizeNigerianWhatsApp } from '$lib/payments/paystack';
+import { createVirtualTerminal } from '$lib/payments/paystack';
+import { syncVirtualTerminalDestinations } from '$lib/payments/virtual-terminal-sync';
 
 export async function load(event: RequestEvent) {
 	const { admin, orgId, role } = await requireOrgContext(event);
@@ -19,6 +20,17 @@ export async function load(event: RequestEvent) {
 	]);
 
 	const branchName = new Map((branches ?? []).map((b) => [b.id, b.name]));
+	const terminalIds = ((terminals ?? []) as { id: string }[]).map((t) => t.id);
+	const destCount = new Map<string, number>();
+	if (terminalIds.length > 0) {
+		const { data: dests } = await admin
+			.from('terminal_whatsapp_destinations')
+			.select('terminal_id')
+			.in('terminal_id', terminalIds);
+		for (const d of (dests ?? []) as { terminal_id: string }[]) {
+			destCount.set(d.terminal_id, (destCount.get(d.terminal_id) ?? 0) + 1);
+		}
+	}
 	return {
 		orgId,
 		// Only organisation owners assign terminals to shops (after registration).
@@ -26,6 +38,7 @@ export async function load(event: RequestEvent) {
 		branches: branches ?? [],
 		terminals: (terminals ?? []).map((t) => ({
 			...t,
+			dest_count: destCount.get(t.id) ?? 0,
 			branch_name: (t.branch_id && branchName.get(t.branch_id)) || 'Unassigned'
 		}))
 	};
@@ -44,8 +57,9 @@ export const actions: Actions = {
 		if (!['active', 'inactive'].includes(status)) return fail(400, { error: 'Invalid status.' });
 		if (!['physical', 'virtual'].includes(kind))
 			return fail(400, { error: 'Invalid terminal kind.' });
-		// Virtual terminals are created for real on Paystack (they need a
-		// WhatsApp destination and come back with a dedicated account number).
+		// Virtual terminals are created for real on Paystack with NO
+		// destinations — WhatsApp numbers are synced later from the staff
+		// assigned to the terminal's shop (see virtual-terminal-sync).
 		let virtualFields: {
 			paystack_virtual_code: string | null;
 			virtual_account_number: string | null;
@@ -58,17 +72,8 @@ export const actions: Actions = {
 			virtual_bank: null
 		};
 		if (kind === 'virtual') {
-			const whatsapp = normalizeNigerianWhatsApp(String(formData.get('whatsapp') ?? ''));
-			if (!whatsapp) {
-				return fail(400, {
-					error: 'Enter a valid Nigerian WhatsApp number for this virtual terminal.'
-				});
-			}
 			try {
-				const created = await createVirtualTerminal({
-					name: label,
-					whatsappNumbers: [whatsapp]
-				});
+				const created = await createVirtualTerminal({ name: label });
 				virtualFields = {
 					paystack_virtual_code: created.code,
 					virtual_account_number: created.dedicatedNuban.accountNumber,
@@ -126,7 +131,17 @@ export const actions: Actions = {
 			.eq('id', id)
 			.eq('org_id', orgId);
 		if (error) return fail(400, { error: friendlyError(error) });
-		return { success: 'Terminal assigned.' };
+		// Sync Paystack WhatsApp destinations with the new assignment:
+		// assigned -> branch staff numbers added; unassigned -> removed.
+		const synced = await syncVirtualTerminalDestinations(admin, id).catch(() => ({
+			added: 0,
+			removed: 0
+		}));
+		const note =
+			synced.added > 0 || synced.removed > 0
+				? ` WhatsApp alerts synced (${synced.added} added, ${synced.removed} removed).`
+				: '';
+		return { success: `Terminal assigned.${note}` };
 	},
 	delete: async (event) => {
 		const { admin, orgId, role } = await requireOrgContext(event);

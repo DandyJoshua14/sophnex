@@ -1,6 +1,7 @@
 import { redirect } from '@sveltejs/kit';
 import { createAdminClient, createClient } from '$lib/supabase/server';
 import { getStaffBranchIds, getStaffById, setStaffBranches, updateStaff } from '$lib/db/staff';
+import { syncBranchVirtualTerminals } from '$lib/payments/virtual-terminal-sync';
 import { uniqueBranchIds } from '$lib/db/terminals';
 import { getUserMemberships, resolveActiveOrgId, getRoleForOrg } from '$lib/organisations/orgs';
 import { canWrite, canManageMembers } from '$lib/organisations/roles';
@@ -94,6 +95,15 @@ export const actions = {
 		if (whatsapp_number && !/^\+?[0-9\s-]{7,}$/.test(whatsapp_number)) {
 			return { error: 'Enter a valid WhatsApp number.' };
 		}
+		// Snapshot pre-edit state so virtual-terminal destinations can be
+		// re-synced for every shop this staffer is leaving or joining.
+		const oldStaff = await getStaffById(admin, id).catch(() => null);
+		const oldWhatsapp =
+			(oldStaff as { whatsapp_number?: string | null } | null)?.whatsapp_number ?? null;
+		const oldBranchIds = uniqueBranchIds([
+			(oldStaff as { branch_id?: string | null } | null)?.branch_id,
+			...(await getStaffBranchIds(admin, id).catch(() => []))
+		]);
 		const { error } = await updateStaff(supabase, id, {
 			full_name: formData.get('full_name')?.toString() ?? null,
 			role: formData.get('role')?.toString() ?? null,
@@ -112,6 +122,16 @@ export const actions = {
 			if (linkError) {
 				console.error('Failed to save staff shop assignments:', linkError);
 				return { error: 'Staff updated, but shop assignments could not be saved.' };
+			}
+		}
+		// Re-sync Paystack destinations for affected shops (assignments or
+		// WhatsApp number changed) — adds/removes numbers on their terminals.
+		if (hasBranchField || whatsapp_number !== oldWhatsapp) {
+			const affected = uniqueBranchIds([...oldBranchIds, ...(hasBranchField ? branchIds : [])]);
+			for (const bid of affected) {
+				await syncBranchVirtualTerminals(admin, bid).catch((e) =>
+					console.error('VT destination sync failed:', e)
+				);
 			}
 		}
 		redirect(303, '/dashboard/staff?updated=1');
