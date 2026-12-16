@@ -1,5 +1,5 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { createClient } from '$lib/supabase/server';
+import { createAdminClient, createClient } from '$lib/supabase/server';
 import { getNextInvoiceId, insertInvoice } from '$lib/invoice/db';
 import { isDuplicateKeyError } from '$lib/invoice/invoiceId';
 import { getUserMemberships, resolveActiveOrgId, getRoleForOrg } from '$lib/organisations/orgs';
@@ -25,7 +25,10 @@ export const actions = {
 			data: { user }
 		} = await supabase.auth.getUser();
 		if (!user) return fail(401, { error: 'Sign in to create invoices.' });
-		const memberships = await getUserMemberships(supabase, user.id);
+		// Resolve membership via the admin client so a session/RLS hiccup can
+		// never mis-scope the tag written onto the new invoice.
+		const admin = createAdminClient();
+		const memberships = await getUserMemberships(admin, user.id);
 		const activeOrgId = resolveActiveOrgId(event.cookies.get('active_org'), memberships as never);
 		if (!activeOrgId) return fail(403, { error: 'Join an organisation before creating invoices.' });
 		if (!canWrite(getRoleForOrg(memberships as never, activeOrgId))) {
@@ -33,27 +36,27 @@ export const actions = {
 		}
 		let id: string;
 		try {
-			id = await getNextInvoiceId(supabase);
+			id = await getNextInvoiceId(admin);
 		} catch (e) {
 			console.error(e);
 			return fail(500, { error: 'Failed to generate invoice ID' });
 		}
-		let result = await insertInvoice(supabase, id, details, 'unpaid', activeOrgId);
+		let result = await insertInvoice(admin, id, details, 'unpaid', activeOrgId);
 		if (result.error && isDuplicateKeyError(result.error)) {
 			// Same-day ID race (e.g. double submit): regenerate once and retry.
 			console.error('Invoice ID collision, retrying:', result.error);
 			try {
-				id = await getNextInvoiceId(supabase);
+				id = await getNextInvoiceId(admin);
 			} catch (e) {
 				console.error(e);
 				return fail(500, { error: 'Failed to generate invoice ID' });
 			}
-			result = await insertInvoice(supabase, id, details, 'unpaid', activeOrgId);
+			result = await insertInvoice(admin, id, details, 'unpaid', activeOrgId);
 		}
 		if (result.error) {
 			console.error(result.error);
 			return fail(500, { error: friendlyError(result.error, 'Failed to save invoice') });
 		}
-		redirect(303, '/dashboard/invoices');
+		throw redirect(303, '/dashboard/invoices');
 	}
 };

@@ -6,6 +6,15 @@ describe('LEAD_CATEGORIES', () => {
 		expect(LEAD_CATEGORIES.all).toContain('commercial');
 		expect(Object.keys(LEAD_CATEGORIES).length).toBeGreaterThan(5);
 	});
+
+	it('maps UI values to Geoapify category codes, never display labels', () => {
+		expect(LEAD_CATEGORIES['catering.restaurant']).toBe('catering.restaurant');
+		for (const codes of Object.values(LEAD_CATEGORIES)) {
+			for (const code of codes.split(',')) {
+				expect(code).toMatch(/^[a-z_]+(\.[a-z_]+)*$/);
+			}
+		}
+	});
 });
 
 describe('mapPlaceToLead', () => {

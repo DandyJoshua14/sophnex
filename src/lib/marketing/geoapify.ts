@@ -8,17 +8,21 @@ const GEOCODE_URL = 'https://api.geoapify.com/v1/geocode/search';
 const PLACES_URL = 'https://api.geoapify.com/v2/places';
 const DETAILS_URL = 'https://api.geoapify.com/v2/place-details';
 
-/** Friendly label -> Geoapify category key. Keep in sync with the UI select. */
+/**
+ * UI category value -> Geoapify `categories` parameter (comma-separated codes).
+ * Keys must match the UI select values in LeadsTab.svelte GEN_CATEGORIES.
+ * Values are Geoapify category codes — never display labels.
+ */
 export const LEAD_CATEGORIES: Record<string, string> = {
 	all: 'commercial,catering,accommodation',
-	'catering.restaurant': 'Restaurants',
-	'catering.cafe': 'Cafes',
-	'catering.fast_food': 'Fast food',
-	'catering.bar': 'Bars & pubs',
-	'accommodation.hotel': 'Hotels',
-	'commercial.supermarket': 'Supermarkets',
-	'healthcare.pharmacy': 'Pharmacies',
-	'healthcare.dentist': 'Dentists'
+	'catering.restaurant': 'catering.restaurant',
+	'catering.cafe': 'catering.cafe',
+	'catering.fast_food': 'catering.fast_food',
+	'catering.bar': 'catering.bar',
+	'accommodation.hotel': 'accommodation.hotel',
+	'commercial.supermarket': 'commercial.supermarket',
+	'healthcare.pharmacy': 'healthcare.pharmacy',
+	'healthcare.dentist': 'healthcare.dentist'
 };
 
 export const DEFAULT_RADIUS_KM = 10;

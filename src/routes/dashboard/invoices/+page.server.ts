@@ -1,4 +1,4 @@
-import { createClient } from '$lib/supabase/server';
+import { createAdminClient } from '$lib/supabase/server';
 import { getInvoices, reconcileInvoiceStatus } from '$lib/invoice/db';
 import { getTotalPaidByInvoiceIds } from '$lib/db/payments';
 import { getUserMemberships, resolveActiveOrgId } from '$lib/organisations/orgs';
@@ -6,7 +6,10 @@ import { friendlyError } from '$lib/ui/friendly-error';
 import type { RequestEvent } from '@sveltejs/kit';
 
 export async function load(event: RequestEvent) {
-	const supabase = createClient(event);
+	// Admin client + explicit org filter (same pattern as terminals/profile/
+	// brandkit): scoping must not depend on RLS over organisation_members
+	// resolving correctly through the session client.
+	const supabase = createAdminClient();
 	const url = event.url;
 	const page = Math.max(1, parseInt(url.searchParams.get('page') ?? '1', 10));
 	const limit = 20;
@@ -23,9 +26,7 @@ export async function load(event: RequestEvent) {
 		// organisation only see untagged rows.
 		let orgId: string | null = null;
 		try {
-			const {
-				data: { user }
-			} = await supabase.auth.getUser();
+			const user = event.locals.user;
 			if (user) {
 				const memberships = await getUserMemberships(supabase, user.id);
 				orgId = resolveActiveOrgId(event.cookies.get('active_org'), memberships as never);

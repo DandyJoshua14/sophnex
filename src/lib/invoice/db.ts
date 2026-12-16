@@ -89,9 +89,12 @@ export async function insertInvoice(
 	client: SupabaseClient,
 	id: string,
 	details: InvoiceDetails,
-	status: InvoiceStatus = 'unpaid',
-	orgId?: string | null
+	status: InvoiceStatus,
+	/** Every invoice belongs to exactly one organisation — required, never null. */
+	orgId: string
 ): Promise<{ error: unknown }> {
+	if (!orgId?.trim())
+		return { error: new Error('An organisation is required to save an invoice.') };
 	const row = {
 		id,
 		details,
@@ -101,7 +104,7 @@ export async function insertInvoice(
 		status,
 		total_amount: details.total,
 		updated_at: new Date().toISOString(),
-		org_id: orgId ?? null
+		org_id: orgId
 	};
 	const { error } = await client.from('invoices').insert(row);
 	return { error: error ?? null } as { error: unknown };
