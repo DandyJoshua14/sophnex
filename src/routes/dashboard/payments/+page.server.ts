@@ -1,9 +1,8 @@
 import { createAdminClient } from '$lib/supabase/server';
 import { getPayments } from '$lib/db/payments';
-import { getUserMemberships, resolveActiveOrgId } from '$lib/organisations/orgs';
-import type { RequestEvent } from '@sveltejs/kit';
+import type { PageServerLoad } from './$types';
 
-export async function load(event: RequestEvent) {
+export const load: PageServerLoad = async (event) => {
 	// Admin client + explicit org filter (same pattern as invoices): payments
 	// must only ever show for the active organisation (plus legacy untagged).
 	const supabase = createAdminClient();
@@ -17,13 +16,11 @@ export async function load(event: RequestEvent) {
 	const search = url.searchParams.get('q') ?? '';
 
 	try {
+		// Reuse the layout's resolved active org instead of re-querying memberships.
 		let orgId: string | null = null;
 		try {
-			const user = event.locals.user;
-			if (user) {
-				const memberships = await getUserMemberships(supabase, user.id);
-				orgId = resolveActiveOrgId(event.cookies.get('active_org'), memberships as never);
-			}
+			const layout = await event.parent();
+			orgId = layout.activeOrg?.id ?? null;
 		} catch (e) {
 			console.error('Failed to resolve payments scope:', e);
 		}
@@ -71,4 +68,4 @@ export async function load(event: RequestEvent) {
 		console.error(e);
 		return { payments: [], total: 0, page: 1, limit, totalPages: 1, method, from, to, search: '' };
 	}
-}
+};

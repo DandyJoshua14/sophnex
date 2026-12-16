@@ -7,10 +7,10 @@ import { getProjects } from '$lib/db/projects';
 import { getStaff } from '$lib/db/staff';
 import { friendlyError } from '$lib/ui/friendly-error';
 import { normalizeNigerianWhatsApp } from '$lib/payments/paystack';
-import type { Actions, RequestEvent } from './$types';
+import type { Actions, PageServerLoad } from './$types';
 import type { ProjectRecord } from '$lib/db/types';
 
-export async function load(event: RequestEvent) {
+export const load: PageServerLoad = async (event) => {
 	const supabase = createClient(event);
 
 	try {
@@ -18,12 +18,8 @@ export async function load(event: RequestEvent) {
 		// summed across every organisation via the null-permissive RLS).
 		let orgId: string | null = null;
 		try {
-			const user = event.locals.user;
-			if (user) {
-				const admin = createAdminClient();
-				const memberships = await getUserMemberships(admin, user.id);
-				orgId = resolveActiveOrgId(event.cookies.get('active_org'), memberships as never);
-			}
+			const layout = await event.parent();
+			orgId = layout.activeOrg?.id ?? null;
 		} catch (e) {
 			console.error('Failed to resolve overview scope:', e);
 		}
@@ -80,7 +76,7 @@ export async function load(event: RequestEvent) {
 			recentPayments: []
 		};
 	}
-}
+};
 
 export const actions: Actions = {
 	setOrg: async (event) => {

@@ -48,6 +48,9 @@ const BANKS_TTL_MS = 60 * 60 * 1000;
 export async function listNigerianBanks(): Promise<NigerianBank[]> {
 	if (banksCache && Date.now() - banksCache.at < BANKS_TTL_MS) return banksCache.banks;
 	const banks: NigerianBank[] = [];
+	// Paystack can return the same bank code twice (duplicate entries and/or
+	// cursor-page overlap) — dedupe by code so keyed UI lists never crash.
+	const seenCodes = new Set<string>();
 	let next: string | null = null;
 	for (let page = 0; page < 5; page++) {
 		const qs = new URLSearchParams({ country: 'nigeria', perPage: '100', use_cursor: 'true' });
@@ -68,6 +71,8 @@ export async function listNigerianBanks(): Promise<NigerianBank[]> {
 		for (const b of body.data ?? []) {
 			if (b.active === false || b.is_deleted === true) continue;
 			if (typeof b.name === 'string' && typeof b.code === 'string') {
+				if (seenCodes.has(b.code)) continue;
+				seenCodes.add(b.code);
 				banks.push({ name: b.name, code: b.code });
 			}
 		}

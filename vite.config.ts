@@ -5,6 +5,13 @@ import { sveltekit } from '@sveltejs/kit/vite';
 
 export default defineConfig({
 	plugins: [tailwindcss(), sveltekit()],
+	server: {
+		// Build output churn (e.g. `npm run build` while dev is running) must
+		// not retrigger HMR — it wedges the dev server's module runner.
+		watch: {
+			ignored: ['**/.svelte-kit/output/**']
+		}
+	},
 	test: {
 		expect: { requireAssertions: true },
 		projects: [

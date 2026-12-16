@@ -1,11 +1,10 @@
 import { createAdminClient } from '$lib/supabase/server';
 import { getInvoices, reconcileInvoiceStatus } from '$lib/invoice/db';
 import { getTotalPaidByInvoiceIds } from '$lib/db/payments';
-import { getUserMemberships, resolveActiveOrgId } from '$lib/organisations/orgs';
 import { friendlyError } from '$lib/ui/friendly-error';
-import type { RequestEvent } from '@sveltejs/kit';
+import type { PageServerLoad } from './$types';
 
-export async function load(event: RequestEvent) {
+export const load: PageServerLoad = async (event) => {
 	// Admin client + explicit org filter (same pattern as terminals/profile/
 	// brandkit): scoping must not depend on RLS over organisation_members
 	// resolving correctly through the session client.
@@ -24,13 +23,12 @@ export async function load(event: RequestEvent) {
 	try {
 		// Org scope: active org plus legacy untagged rows. Users without an
 		// organisation only see untagged rows.
+		// Reuse the layout's already-resolved active org (parent()) instead of
+		// re-querying memberships — one less sequential round-trip per navigation.
 		let orgId: string | null = null;
 		try {
-			const user = event.locals.user;
-			if (user) {
-				const memberships = await getUserMemberships(supabase, user.id);
-				orgId = resolveActiveOrgId(event.cookies.get('active_org'), memberships as never);
-			}
+			const layout = await event.parent();
+			orgId = layout.activeOrg?.id ?? null;
 		} catch (e) {
 			console.error('Failed to resolve invoice scope:', e);
 		}
@@ -47,12 +45,24 @@ export async function load(event: RequestEvent) {
 		const ids = (invoices ?? []).map((inv) => inv.id);
 		const totalPaidMap = ids.length > 0 ? await getTotalPaidByInvoiceIds(supabase, ids) : {};
 
-		// Auto-mark as paid when sum of payments >= invoice total
-		for (const inv of invoices ?? []) {
+		// Auto-mark as paid when sum of payments >= invoice total (in parallel —
+		// previously one sequential update per invoice stalled the load).
+		const toReconcile = (invoices ?? []).filter((inv) => {
 			const total_amount = Number(inv.total_amount ?? 0);
 			const total_paid = totalPaidMap[inv.id] ?? 0;
-			await reconcileInvoiceStatus(supabase, inv.id, total_paid, total_amount, inv.status);
-		}
+			return inv.status !== 'paid' && total_amount > 0 && total_paid >= total_amount;
+		});
+		await Promise.all(
+			toReconcile.map((inv) =>
+				reconcileInvoiceStatus(
+					supabase,
+					inv.id,
+					totalPaidMap[inv.id] ?? 0,
+					Number(inv.total_amount ?? 0),
+					inv.status
+				).catch(() => null)
+			)
+		);
 
 		const invoicesWithPaid = (invoices ?? []).map((inv) => {
 			const total_amount = Number(inv.total_amount ?? 0);
@@ -100,4 +110,4 @@ export async function load(event: RequestEvent) {
 			loadError: friendlyError(e, 'Could not load invoices. Check your connection and try again.')
 		};
 	}
-}
+};

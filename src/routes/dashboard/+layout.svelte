@@ -112,6 +112,10 @@
 
 	$effect(() => {
 		const path = $page.url.pathname;
+		// Mobile drawer: auto-close whenever the route changes.
+		if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+			mobileMenuOpen = false;
+		}
 		for (const item of navItems) {
 			if (item.kind !== 'group') continue;
 			const active = item.children.some((c) => {
@@ -290,6 +294,17 @@
 			class="flex-1 space-y-0.5 overflow-y-auto p-3"
 			aria-label="Dashboard"
 			data-tour="sidebar-nav"
+			onclick={(e) => {
+				// Mobile drawer: close it once a route is tapped (group
+				// expand/collapse buttons are not links, so they don't close it).
+				if (
+					(e.target as HTMLElement).closest('a') &&
+					typeof window !== 'undefined' &&
+					window.innerWidth < 1024
+				) {
+					mobileMenuOpen = false;
+				}
+			}}
 		>
 			{#each navItems as item}
 				{#if item.kind === 'link'}
@@ -537,7 +552,7 @@
 			</div>
 		</header>
 
-		<main class="min-w-0 flex-1 p-3 sm:p-4 md:p-6">
+		<main class="relative min-w-0 flex-1 p-3 sm:p-4 md:p-6">
 			{#if data.needsOrg}
 				{#if !data.emailVerified}
 					<div
@@ -609,20 +624,22 @@
 					</div>
 				{/if}
 			{/if}
+			{#key $page.url.pathname}
+				<div in:fly={{ duration: 200, y: 6 }} out:fly={{ duration: 150, y: -4 }} class="min-h-0">
+					{@render children()}
+				</div>
+			{/key}
 			{#if $navigating}
+				<!-- Overlay (not a swap): the current page stays mounted and
+				     interactive-looking while the next route loads, instead of
+				     being torn down behind a full-screen spinner. -->
 				<div
-					class="flex min-h-[50vh] flex-1 items-center justify-center py-12"
+					class="absolute inset-0 z-10 flex cursor-wait items-center justify-center bg-[var(--surface)]/60 backdrop-blur-[1px]"
 					role="region"
 					aria-label="Loading"
 				>
 					<PageLoader message="Loading…" size="lg" />
 				</div>
-			{:else}
-				{#key $page.url.pathname}
-					<div in:fly={{ duration: 200, y: 6 }} out:fly={{ duration: 150, y: -4 }} class="min-h-0">
-						{@render children()}
-					</div>
-				{/key}
 			{/if}
 		</main>
 	</div>
@@ -654,8 +671,7 @@
 				creatingOrg = false;
 				if (result.type === 'failure') {
 					createOrgError = String(
-						(result.data as { error?: string } | null)?.error ??
-							'Could not create organisation.'
+						(result.data as { error?: string } | null)?.error ?? 'Could not create organisation.'
 					);
 				} else {
 					finishSetupOpen = false;

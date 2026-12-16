@@ -1,10 +1,9 @@
 import { createAdminClient, createClient } from '$lib/supabase/server';
 import { getStaff } from '$lib/db/staff';
 import { uniqueBranchIds } from '$lib/db/terminals';
-import { getUserMemberships, resolveActiveOrgId } from '$lib/organisations/orgs';
-import type { RequestEvent } from '@sveltejs/kit';
+import type { PageServerLoad } from './$types';
 
-export async function load(event: RequestEvent) {
+export const load: PageServerLoad = async (event) => {
 	const supabase = createClient(event);
 	const url = event.url;
 	const page = Math.max(1, parseInt(url.searchParams.get('page') ?? '1', 10));
@@ -15,16 +14,11 @@ export async function load(event: RequestEvent) {
 	const search = url.searchParams.get('q') ?? '';
 
 	try {
-		// Org scope: active org plus legacy untagged rows.
+		// Org scope from the layout (parent()) — active org plus legacy rows.
 		let orgId: string | null = null;
 		try {
-			const {
-				data: { user }
-			} = await supabase.auth.getUser();
-			if (user) {
-				const memberships = await getUserMemberships(supabase, user.id);
-				orgId = resolveActiveOrgId(event.cookies.get('active_org'), memberships as never);
-			}
+			const layout = await event.parent();
+			orgId = layout.activeOrg?.id ?? null;
 		} catch (e) {
 			console.error('Failed to resolve staff scope:', e);
 		}
@@ -77,4 +71,4 @@ export async function load(event: RequestEvent) {
 		console.error(e);
 		return { staff: [], total: 0, page: 1, totalPages: 1, role: '', status: null, search: '' };
 	}
-}
+};
