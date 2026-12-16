@@ -137,6 +137,11 @@
 			</form>
 
 			<p class="mt-4 text-center text-sm text-[var(--text-muted)]">
+				<a href="/forgot-password" class="font-medium text-[var(--brand)] hover:underline"
+					>Forgot password?</a
+				>
+			</p>
+			<p class="mt-2 text-center text-sm text-[var(--text-muted)]">
 				No account yet?
 				<a href="/signup" class="font-medium text-[var(--brand)] hover:underline">Sign up</a>
 			</p>

@@ -5,17 +5,6 @@ import { getRoleForOrg, getUserMemberships, resolveActiveOrgId } from '$lib/orga
 import { canManageOrg } from '$lib/organisations/roles';
 import { friendlyError } from '$lib/ui/friendly-error';
 
-function slugify(name: string): string {
-	return (
-		name
-			.toLowerCase()
-			.trim()
-			.replace(/[^a-z0-9]+/g, '-')
-			.replace(/^-+|-+$/g, '')
-			.slice(0, 60) || `org-${Date.now().toString(36)}`
-	);
-}
-
 export async function load(event: RequestEvent) {
 	const user = event.locals.user;
 	if (!user) throw redirect(303, '/login');
@@ -49,7 +38,7 @@ export async function load(event: RequestEvent) {
 		org,
 		orgRole: role,
 		email: user.email ?? '',
-		userId: user.id,
+		// Organisation ID is owner-only; the user ID is never sent to the client.
 		orgIdForDisplay: role === 'owner' ? activeOrgId : null,
 		memberSince
 	};
@@ -70,28 +59,8 @@ export const actions: Actions = {
 		return { success: 'Profile updated.' };
 	},
 
-	updateOrg: async (event) => {
-		const user = event.locals.user;
-		if (!user) throw redirect(303, '/login');
-		const admin = createAdminClient();
-		const memberships = await getUserMemberships(admin, user.id);
-		const activeOrgId = resolveActiveOrgId(event.cookies.get('active_org'), memberships as never);
-		const role = getRoleForOrg(memberships as never, activeOrgId);
-		if (!activeOrgId || !canManageOrg(role))
-			return fail(403, { error: 'Only owners and admins can edit the organisation.' });
-
-		const formData = await event.request.formData();
-		const name = String(formData.get('name') ?? '').trim();
-		if (!name) return fail(400, { error: 'Organisation name is required.' });
-		const slug = slugify(name);
-
-		const { error } = await admin
-			.from('organisations')
-			.update({ name, slug })
-			.eq('id', activeOrgId);
-		if (error) return fail(400, { error: friendlyError(error) });
-		return { success: 'Organisation updated.' };
-	},
+	// No updateOrg action: an organisation's identity (name/slug) is set at
+	// creation and cannot be edited afterwards.
 
 	uploadLogo: async (event) => {
 		const user = event.locals.user;

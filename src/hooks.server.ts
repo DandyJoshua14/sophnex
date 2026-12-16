@@ -2,7 +2,7 @@ import { redirect } from '@sveltejs/kit';
 import { createClient } from '$lib/supabase/server';
 import type { Handle } from '@sveltejs/kit';
 
-const publicPaths = ['/', '/login', '/signup'];
+const publicPaths = ['/', '/login', '/signup', '/forgot-password'];
 const authConfirmPrefix = '/auth/confirm';
 const publicInvoicePattern = /^\/invoice\/[^/]+$/;
 const publicEventPattern = /^\/event\/[^/]+$/;

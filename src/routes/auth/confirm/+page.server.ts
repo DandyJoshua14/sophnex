@@ -17,6 +17,7 @@ export async function load(event: RequestEvent) {
 	return {
 		token_hash: event.url.searchParams.get('token_hash') ?? '',
 		type: (event.url.searchParams.get('type') ?? '') as EmailOtpType | '',
+		code: event.url.searchParams.get('code') ?? '',
 		next: event.url.searchParams.get('next') || '/dashboard'
 	};
 }
@@ -26,13 +27,32 @@ export const actions: Actions = {
 		const formData = await event.request.formData();
 		const token_hash = String(formData.get('token_hash') ?? '');
 		const type = String(formData.get('type') ?? '') as EmailOtpType;
+		const code = String(formData.get('code') ?? '');
 		const next = String(formData.get('next') ?? '') || '/dashboard';
-		if (!token_hash || !type) {
-			return fail(400, {
-				error: 'This confirmation link is incomplete. Request a new verification email.'
-			});
+		if (!token_hash && !type && !code) {
+			return fail(400, { error: 'This link is incomplete. Request a new email and try again.' });
 		}
 		const supabase = createClient(event);
+
+		// PKCE-style email links (?code=): exchange for a session. Prefetch-safe
+		// because this only runs on the button POST, never on page view.
+		if (code && !token_hash) {
+			const { error } = await supabase.auth.exchangeCodeForSession(code);
+			if (error) {
+				if (/expired|invalid|used|consumed|already/i.test(error.message)) {
+					throw redirect(
+						303,
+						'/login?notice=' +
+							encodeURIComponent(
+								'This link was already used or has expired. Your email may already be verified — try signing in, or request a fresh link.'
+							)
+					);
+				}
+				return fail(400, { error: error.message });
+			}
+			return finish(event, next);
+		}
+
 		const { error } = await supabase.auth.verifyOtp({ token_hash, type });
 		if (error) {
 			// Token already used (e.g. double click) yet the account may be
@@ -49,6 +69,19 @@ export const actions: Actions = {
 			}
 			return fail(400, { error: error.message });
 		}
-		throw redirect(303, next);
+		return finish(event, next);
 	}
 };
+
+/**
+ * Post-verification landing: recovery flows (forgot password) go to the
+ * password page when the pending-recovery intent cookie is present,
+ * everything else follows `next`.
+ */
+function finish(event: RequestEvent, next: string): never {
+	if (event.cookies.get('pending_recovery') === '1') {
+		event.cookies.delete('pending_recovery', { path: '/' });
+		throw redirect(303, '/reset-password');
+	}
+	throw redirect(303, next || '/dashboard');
+}

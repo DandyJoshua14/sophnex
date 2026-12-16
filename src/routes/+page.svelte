@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
 
 	let { data } = $props();
 
@@ -101,6 +102,24 @@
 
 	onMount(() => {
 		document.documentElement.classList.add('js');
+		// Auth email links sometimes land here (Site URL fallback) carrying an
+		// auth code instead of reaching /auth/confirm. Bounce immediately so
+		// the code gets exchanged — mirrors the server-side catch in
+		// +page.server.ts for cached/stale responses.
+		try {
+			const params = new URLSearchParams(window.location.search);
+			if (params.get('code') || params.get('token_hash')) {
+				const next = params.get('next');
+				const target =
+					'/auth/confirm?' +
+					(next ? `next=${encodeURIComponent(next)}&` : '') +
+					window.location.search.slice(1);
+				void goto(target, { replaceState: true });
+				return;
+			}
+		} catch {
+			/* fall through to the normal landing page */
+		}
 		const onScroll = () => {
 			isScrolled = window.scrollY > 8;
 		};

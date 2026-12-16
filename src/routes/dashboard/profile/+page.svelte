@@ -63,10 +63,6 @@
 		</form>
 		<dl class="mt-4 space-y-2 border-t border-[var(--border)] pt-4 text-sm">
 			<div class="flex gap-3">
-				<dt class="w-28 shrink-0 text-[var(--text-muted)]">User ID</dt>
-				<dd class="truncate font-mono text-xs text-[var(--text-primary)]">{data.userId}</dd>
-			</div>
-			<div class="flex gap-3">
 				<dt class="w-28 shrink-0 text-[var(--text-muted)]">Role</dt>
 				<dd class="text-[var(--text-primary)] capitalize">{data.orgRole ?? '—'}</dd>
 			</div>
@@ -82,7 +78,8 @@
 	<div class="rounded-2xl border border-[var(--border)] bg-white p-6">
 		<h2 class="mb-1 text-sm font-semibold text-[var(--text-primary)]">Organisation profile</h2>
 		<p class="mb-4 text-xs text-[var(--text-muted)]">
-			{#if canManage}Owners and admins can edit this.{:else}Only owners and admins can edit this.{/if}
+			Organisation details are set when the organisation is created and can't be changed afterwards.
+			Only owners can view the organisation ID.
 		</p>
 		{#if data.org}
 			<div class="mb-4 flex items-center gap-3">
@@ -117,27 +114,11 @@
 					The organisation ID is only visible to owners.
 				</p>
 			{/if}
-			<p class="mb-4 text-[11px] text-[var(--text-muted)]">The logo appears on your invoices.</p>
+			<p class="mb-4 text-[11px] text-[var(--text-muted)]">
+				{#if canManage}Owners and admins can update the logo. The logo appears on your invoices.{:else}The
+					logo appears on your invoices.{/if}
+			</p>
 			{#if canManage}
-				<form
-					method="POST"
-					action="?/updateOrg"
-					use:enhance
-					class="flex flex-col gap-3 sm:flex-row"
-				>
-					<input
-						name="name"
-						required
-						value={data.org.name}
-						placeholder="Organisation name"
-						class="flex-1 rounded-xl border border-[var(--border)] bg-white px-3 py-2.5 text-sm text-[var(--text-primary)]"
-					/>
-					<button
-						type="submit"
-						class="rounded-xl bg-[var(--brand)] px-4 py-2.5 text-sm font-semibold text-white hover:opacity-95"
-						>Save</button
-					>
-				</form>
 				<form
 					method="POST"
 					action="?/uploadLogo"
