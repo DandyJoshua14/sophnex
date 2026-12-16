@@ -33,7 +33,26 @@ export async function load(event: RequestEvent) {
 		? await admin.from('organisations').select('*').eq('id', activeOrgId).maybeSingle()
 		: { data: null };
 
-	return { profile, org, orgRole: role, email: user.email ?? '' };
+	let memberSince: string | null = null;
+	if (activeOrgId) {
+		const { data: membership } = await admin
+			.from('organisation_members')
+			.select('created_at')
+			.eq('org_id', activeOrgId)
+			.eq('user_id', user.id)
+			.maybeSingle();
+		memberSince = (membership as { created_at?: string } | null)?.created_at ?? null;
+	}
+
+	return {
+		profile,
+		org,
+		orgRole: role,
+		email: user.email ?? '',
+		userId: user.id,
+		orgIdForDisplay: role === 'owner' ? activeOrgId : null,
+		memberSince
+	};
 }
 
 export const actions: Actions = {

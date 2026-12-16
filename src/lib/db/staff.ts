@@ -38,7 +38,7 @@ export async function getStaffById(
 
 export async function insertStaff(
 	client: SupabaseClient,
-	row: Partial<StaffRecord> & { org_id?: string | null }
+	row: Partial<StaffRecord> & { org_id?: string | null; branch_id?: string | null }
 ): Promise<{ id?: string; error: unknown }> {
 	const { data, error } = await client
 		.from('staff')
@@ -50,7 +50,8 @@ export async function insertStaff(
 			salary: row.salary ?? null,
 			employment_type: row.employment_type ?? null,
 			status: row.status ?? 'active',
-			org_id: row.org_id ?? null
+			org_id: row.org_id ?? null,
+			branch_id: row.branch_id ?? null
 		})
 		.select('id')
 		.single();
@@ -61,7 +62,7 @@ export async function insertStaff(
 export async function updateStaff(
 	client: SupabaseClient,
 	id: string,
-	row: Partial<StaffRecord>
+	row: Partial<StaffRecord> & { branch_id?: string | null }
 ): Promise<{ error: unknown }> {
 	const { error } = await client.from('staff').update(row).eq('id', id);
 	return { error: error ?? null };

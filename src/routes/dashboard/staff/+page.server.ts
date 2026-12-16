@@ -35,8 +35,21 @@ export async function load(event: RequestEvent) {
 			search: search || undefined,
 			orgId
 		});
+		let branchNames: Record<string, string> = {};
+		if (orgId) {
+			const { data: branches } = await supabase
+				.from('branches')
+				.select('id, name')
+				.eq('org_id', orgId);
+			branchNames = Object.fromEntries(
+				(branches ?? []).map((b: { id: string; name: string }) => [b.id, b.name])
+			);
+		}
 		return {
-			staff,
+			staff: (staff ?? []).map((s) => ({
+				...s,
+				branch_name: (s.branch_id && branchNames[s.branch_id]) || null
+			})),
 			total,
 			page,
 			totalPages: Math.ceil(total / limit) || 1,

@@ -13,7 +13,9 @@
 		<div class="rounded-xl border border-slate-200 bg-slate-50 p-8">
 			<h1 class="text-xl font-semibold text-slate-900">Invoice not found</h1>
 			<p class="mt-2 text-slate-600">
-				The invoice <code class="rounded bg-slate-200 px-1.5 py-0.5 text-sm">{data.invoiceId || 'unknown'}</code> does not exist or the ID is invalid.
+				The invoice <code class="rounded bg-slate-200 px-1.5 py-0.5 text-sm"
+					>{data.invoiceId || 'unknown'}</code
+				> does not exist or the ID is invalid.
 			</p>
 			<a
 				href="/"
@@ -31,6 +33,8 @@
 			status={data.invoice.status ?? undefined}
 			showPrintActions={true}
 			totalPaid={data.totalPaid ?? 0}
+			orgName={data.org?.name ?? null}
+			orgLogoUrl={data.org?.logo_url ?? null}
 		/>
 	</div>
 {/if}

@@ -14,14 +14,36 @@
 		showPrintActions?: boolean;
 		/** Total amount paid so far (from payments) */
 		totalPaid?: number;
+		/** Organisation display name (defaults to BizOne branding) */
+		orgName?: string | null;
+		/** Organisation logo URL (shown when set) */
+		orgLogoUrl?: string | null;
 	}
 
-	let { details, invoiceId = '', status, showPrintActions = false, totalPaid }: Props = $props();
-	const remaining = $derived(typeof totalPaid === 'number' ? Math.round((details.total - totalPaid) * 100) / 100 : null);
-	const excess = $derived(typeof remaining === 'number' && remaining < 0 ? Math.round(-remaining * 100) / 100 : 0);
+	let {
+		details,
+		invoiceId = '',
+		status,
+		showPrintActions = false,
+		totalPaid,
+		orgName = null,
+		orgLogoUrl = null
+	}: Props = $props();
+	const remaining = $derived(
+		typeof totalPaid === 'number' ? Math.round((details.total - totalPaid) * 100) / 100 : null
+	);
+	const excess = $derived(
+		typeof remaining === 'number' && remaining < 0 ? Math.round(-remaining * 100) / 100 : 0
+	);
 
 	const statusLabel = $derived(
-		status === 'paid' ? 'Paid' : status === 'sent' ? 'Pending' : (status === 'unpaid' || status === 'draft') ? 'Unpaid' : ''
+		status === 'paid'
+			? 'Paid'
+			: status === 'sent'
+				? 'Pending'
+				: status === 'unpaid' || status === 'draft'
+					? 'Unpaid'
+					: ''
 	);
 	const statusClass = $derived(
 		status === 'paid'
@@ -32,17 +54,32 @@
 	);
 </script>
 
-<article class="invoice-document mx-auto max-w-4xl rounded-xl border border-slate-200 bg-white p-6 shadow-sm print:shadow-none md:p-10">
+<article
+	class="invoice-document mx-auto max-w-4xl rounded-xl border border-slate-200 bg-white p-6 shadow-sm md:p-10 print:shadow-none"
+>
 	<!-- Header: logo -->
-	<header class="mb-8 flex flex-col gap-6 border-b border-slate-200 pb-6 sm:flex-row sm:items-start sm:justify-between">
+	<header
+		class="mb-8 flex flex-col gap-6 border-b border-slate-200 pb-6 sm:flex-row sm:items-start sm:justify-between"
+	>
 		<div class="flex items-center gap-3">
-			<span class="text-2xl font-extrabold tracking-tight text-slate-900">Biz<span class="text-indigo-600">One</span></span>
+			{#if orgLogoUrl}
+				<img
+					src={orgLogoUrl}
+					alt={orgName ?? 'Organisation logo'}
+					class="h-12 w-12 rounded-lg object-contain"
+				/>
+			{/if}
+			<span class="text-2xl font-extrabold tracking-tight text-slate-900">
+				{#if orgName}{orgName}{:else}Biz<span class="text-indigo-600">One</span>{/if}
+			</span>
 			<span class="text-sm font-medium text-slate-600">Invoice</span>
 		</div>
 		{#if invoiceId || status}
 			<div class="flex flex-wrap items-center gap-3 sm:flex-col sm:items-end">
 				{#if invoiceId}
-					<p class="text-sm font-medium text-slate-600">Invoice ID: <span class="text-slate-900">{invoiceId}</span></p>
+					<p class="text-sm font-medium text-slate-600">
+						Invoice ID: <span class="text-slate-900">{invoiceId}</span>
+					</p>
 				{/if}
 				{#if status && statusLabel}
 					<span class="inline-flex rounded-full px-3 py-1 text-xs font-semibold {statusClass}">
@@ -55,7 +92,9 @@
 
 	<!-- Bank / account details -->
 	<section class="mb-8 rounded-lg bg-slate-50 p-4">
-		<h2 class="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">Account details</h2>
+		<h2 class="mb-2 text-xs font-semibold tracking-wider text-slate-500 uppercase">
+			Account details
+		</h2>
 		<dl class="grid gap-1 text-sm sm:grid-cols-2">
 			<div>
 				<dt class="text-slate-500">Account Number</dt>
@@ -71,13 +110,13 @@
 	<!-- Client + invoice date -->
 	<div class="mb-8 grid gap-8 sm:grid-cols-2">
 		<section>
-			<h2 class="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">Bill to</h2>
+			<h2 class="mb-2 text-xs font-semibold tracking-wider text-slate-500 uppercase">Bill to</h2>
 			<p class="font-medium text-slate-900">{details.client.name}</p>
 			{#if details.client.email}
 				<p class="text-sm text-slate-600">{details.client.email}</p>
 			{/if}
 			{#if details.client.address}
-				<p class="mt-1 whitespace-pre-line text-sm text-slate-600">{details.client.address}</p>
+				<p class="mt-1 text-sm whitespace-pre-line text-slate-600">{details.client.address}</p>
 			{/if}
 		</section>
 		<section class="text-sm">
@@ -100,7 +139,7 @@
 
 	<!-- Line items -->
 	<section class="mb-8">
-		<h2 class="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Items</h2>
+		<h2 class="mb-3 text-xs font-semibold tracking-wider text-slate-500 uppercase">Items</h2>
 		<InvoiceTable items={details.items} readonly={true} />
 	</section>
 
@@ -109,7 +148,7 @@
 		<dl class="w-full max-w-xs space-y-2 text-sm">
 			<div class="flex justify-between">
 				<dt class="text-slate-600">Subtotal</dt>
-				<dd class="tabular-nums font-medium text-slate-900">{formatCurrency(details.subtotal)}</dd>
+				<dd class="font-medium text-slate-900 tabular-nums">{formatCurrency(details.subtotal)}</dd>
 			</div>
 			{#if details.discount.value > 0}
 				<div class="flex justify-between">
@@ -119,7 +158,7 @@
 							({details.discount.value}%)
 						{/if}
 					</dt>
-					<dd class="tabular-nums text-slate-700">
+					<dd class="text-slate-700 tabular-nums">
 						−
 						{formatCurrency(
 							details.discount.type === 'percentage'
@@ -132,7 +171,7 @@
 			{#if details.tax.percentage > 0}
 				<div class="flex justify-between">
 					<dt class="text-slate-600">Tax ({details.tax.percentage}%)</dt>
-					<dd class="tabular-nums text-slate-700">
+					<dd class="text-slate-700 tabular-nums">
 						{formatCurrency(
 							((details.subtotal -
 								(details.discount.type === 'percentage'
@@ -146,16 +185,18 @@
 			{/if}
 			<div class="flex justify-between border-t border-slate-200 pt-3 text-base font-semibold">
 				<dt class="text-slate-800">Total</dt>
-				<dd class="tabular-nums text-slate-900">{formatCurrency(details.total)}</dd>
+				<dd class="text-slate-900 tabular-nums">{formatCurrency(details.total)}</dd>
 			</div>
 			{#if typeof totalPaid === 'number'}
 				<div class="flex justify-between text-sm">
 					<dt class="text-slate-600">Amount paid</dt>
-					<dd class="tabular-nums text-slate-700">{formatCurrency(totalPaid)}</dd>
+					<dd class="text-slate-700 tabular-nums">{formatCurrency(totalPaid)}</dd>
 				</div>
 				<div class="flex justify-between text-sm font-medium">
 					<dt class="text-slate-700">Balance due</dt>
-					<dd class="tabular-nums text-slate-900">{formatCurrency(remaining != null && remaining > 0 ? remaining : 0)}</dd>
+					<dd class="text-slate-900 tabular-nums">
+						{formatCurrency(remaining != null && remaining > 0 ? remaining : 0)}
+					</dd>
 				</div>
 				{#if excess > 0}
 					<div class="flex justify-between text-sm font-medium text-amber-700">
@@ -172,7 +213,7 @@
 			<button
 				type="button"
 				onclick={() => window.print()}
-				class="rounded-lg bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-500 focus:ring-offset-2"
+				class="rounded-lg bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 focus:ring-2 focus:ring-slate-500 focus:ring-offset-2 focus:outline-none"
 			>
 				Print / Save as PDF
 			</button>

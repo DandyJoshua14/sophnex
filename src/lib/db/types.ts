@@ -39,6 +39,8 @@ export interface StaffRecord {
 	salary: number | null;
 	employment_type: EmploymentType | null;
 	status: StaffStatus | null;
+	org_id?: string | null;
+	branch_id?: string | null;
 	created_at: string | null;
 }
 

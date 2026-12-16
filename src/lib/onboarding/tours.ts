@@ -30,7 +30,7 @@ export const PAGE_TOURS: PageTour[] = [
 			{
 				target: '[data-tour="sidebar-nav"]',
 				title: 'Your workspace sections',
-				body: 'Everything lives in this sidebar: Marketing, Financing, Operations, Insights and Workspace. The open section always matches the page you are on.'
+				body: 'Everything lives in this sidebar: Brand Starter Kit and Plugins up top, then Marketing, Financing, Operations, Insights and Workspace. The open section always matches the page you are on.'
 			},
 			{
 				target: '[data-tour="stat-cards"]',
@@ -50,6 +50,22 @@ export const PAGE_TOURS: PageTour[] = [
 		]
 	},
 	{
+		route: '/dashboard/plugins',
+		match: 'exact',
+		steps: [
+			{
+				target: '[data-tour="page-intro"]',
+				title: 'Your applications',
+				body: 'Every application in your workspace lives here. Open any card to jump straight into it.'
+			},
+			{
+				target: '[data-tour="plugin-grid"]',
+				title: 'Pick a plugin',
+				body: 'Invoices, events, websites, leads and more — each card opens that application with your organisation’s data already loaded.'
+			}
+		]
+	},
+	{
 		route: '/dashboard/marketing',
 		match: 'prefix',
 		steps: [
@@ -62,6 +78,12 @@ export const PAGE_TOURS: PageTour[] = [
 				target: '[data-tour="leads-panel"]',
 				title: 'Leads are read-only here',
 				body: 'Contact details stay exactly as the extension collected them. This page only records outreach — calls, emails and meetings — so you know who has been contacted.'
+			},
+			{
+				target: '[data-tour="find-leads"]',
+				title: 'No extension? Generate leads here',
+				body: 'Find leads opens a generator: pick a location and business type and the dashboard finds real businesses for you — deduplicated and tagged to your organisation.',
+				requiresWrite: true
 			}
 		]
 	},

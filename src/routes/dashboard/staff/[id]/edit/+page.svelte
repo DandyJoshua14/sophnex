@@ -40,29 +40,72 @@
 {:else}
 	<div class="max-w-xl space-y-4">
 		<div class="flex items-center gap-3">
-			<a href="/dashboard/staff/{staff.id}" class="rounded-lg p-1.5 text-[var(--text-muted)] transition-colors hover:bg-[var(--brand-muted)] hover:text-[var(--text-primary)]" aria-label="Back to staff">←</a>
+			<a
+				href="/dashboard/staff/{staff.id}"
+				class="rounded-lg p-1.5 text-[var(--text-muted)] transition-colors hover:bg-[var(--brand-muted)] hover:text-[var(--text-primary)]"
+				aria-label="Back to staff">←</a
+			>
 			<h1 class="text-2xl font-bold tracking-tight text-[var(--text-primary)]">Edit staff</h1>
 		</div>
-		<form method="POST" action="?/update" class="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] p-6 shadow-[var(--shadow)]">
+		<form
+			method="POST"
+			action="?/update"
+			class="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] p-6 shadow-[var(--shadow)]"
+		>
 			<input type="hidden" name="id" value={staff.id} />
 			<div>
-				<label for="full_name" class="mb-1 block text-sm font-medium text-[var(--text-secondary)]">Full name</label>
-				<input id="full_name" name="full_name" type="text" value={staff.full_name ?? ''} required class="w-full rounded-xl border border-[var(--border)] px-3 py-2 text-sm shadow-[var(--shadow-sm)]" />
+				<label for="full_name" class="mb-1 block text-sm font-medium text-[var(--text-secondary)]"
+					>Full name</label
+				>
+				<input
+					id="full_name"
+					name="full_name"
+					type="text"
+					value={staff.full_name ?? ''}
+					required
+					class="w-full rounded-xl border border-[var(--border)] px-3 py-2 text-sm shadow-[var(--shadow-sm)]"
+				/>
 			</div>
 			<div>
-				<label for="role" class="mb-1 block text-sm font-medium text-[var(--text-secondary)]">Role</label>
-				<input id="role" name="role" type="text" value={staff.role ?? ''} class="w-full rounded-xl border border-[var(--border)] px-3 py-2 text-sm shadow-[var(--shadow-sm)]" />
+				<label for="role" class="mb-1 block text-sm font-medium text-[var(--text-secondary)]"
+					>Role</label
+				>
+				<input
+					id="role"
+					name="role"
+					type="text"
+					value={staff.role ?? ''}
+					class="w-full rounded-xl border border-[var(--border)] px-3 py-2 text-sm shadow-[var(--shadow-sm)]"
+				/>
 			</div>
 			<div>
-				<label for="email" class="mb-1 block text-sm font-medium text-[var(--text-secondary)]">Email</label>
-				<input id="email" name="email" type="email" value={staff.email ?? ''} class="w-full rounded-xl border border-[var(--border)] px-3 py-2 text-sm shadow-[var(--shadow-sm)]" />
+				<label for="email" class="mb-1 block text-sm font-medium text-[var(--text-secondary)]"
+					>Email</label
+				>
+				<input
+					id="email"
+					name="email"
+					type="email"
+					value={staff.email ?? ''}
+					class="w-full rounded-xl border border-[var(--border)] px-3 py-2 text-sm shadow-[var(--shadow-sm)]"
+				/>
 			</div>
 			<div>
-				<label for="phone" class="mb-1 block text-sm font-medium text-[var(--text-secondary)]">Phone</label>
-				<input id="phone" name="phone" type="text" value={staff.phone ?? ''} class="w-full rounded-xl border border-[var(--border)] px-3 py-2 text-sm shadow-[var(--shadow-sm)]" />
+				<label for="phone" class="mb-1 block text-sm font-medium text-[var(--text-secondary)]"
+					>Phone</label
+				>
+				<input
+					id="phone"
+					name="phone"
+					type="text"
+					value={staff.phone ?? ''}
+					class="w-full rounded-xl border border-[var(--border)] px-3 py-2 text-sm shadow-[var(--shadow-sm)]"
+				/>
 			</div>
 			<div>
-				<label for="salary" class="mb-1 block text-sm font-medium text-[var(--text-secondary)]">Salary</label>
+				<label for="salary" class="mb-1 block text-sm font-medium text-[var(--text-secondary)]"
+					>Salary</label
+				>
 				<input
 					id="salary"
 					name="salary"
@@ -76,23 +119,66 @@
 				<p class="mt-1 text-xs text-[var(--text-muted)]">Commas are added as you type.</p>
 			</div>
 			<div>
-				<label for="employment_type" class="mb-1 block text-sm font-medium text-[var(--text-secondary)]">Employment type</label>
-				<select id="employment_type" name="employment_type" class="w-full rounded-xl border border-[var(--border)] px-3 py-2 text-sm shadow-[var(--shadow-sm)]">
-					<option value="full-time" selected={staff.employment_type === 'full-time'}>Full-time</option>
-					<option value="part-time" selected={staff.employment_type === 'part-time'}>Part-time</option>
+				<label
+					for="employment_type"
+					class="mb-1 block text-sm font-medium text-[var(--text-secondary)]">Employment type</label
+				>
+				<select
+					id="employment_type"
+					name="employment_type"
+					class="w-full rounded-xl border border-[var(--border)] px-3 py-2 text-sm shadow-[var(--shadow-sm)]"
+				>
+					<option value="full-time" selected={staff.employment_type === 'full-time'}
+						>Full-time</option
+					>
+					<option value="part-time" selected={staff.employment_type === 'part-time'}
+						>Part-time</option
+					>
 					<option value="contract" selected={staff.employment_type === 'contract'}>Contract</option>
 				</select>
 			</div>
 			<div>
-				<label for="status" class="mb-1 block text-sm font-medium text-[var(--text-secondary)]">Status</label>
-				<select id="status" name="status" class="w-full rounded-xl border border-[var(--border)] px-3 py-2 text-sm shadow-[var(--shadow-sm)]">
+				<label for="status" class="mb-1 block text-sm font-medium text-[var(--text-secondary)]"
+					>Status</label
+				>
+				<select
+					id="status"
+					name="status"
+					class="w-full rounded-xl border border-[var(--border)] px-3 py-2 text-sm shadow-[var(--shadow-sm)]"
+				>
 					<option value="active" selected={staff.status === 'active'}>Active</option>
 					<option value="inactive" selected={staff.status === 'inactive'}>Inactive</option>
 				</select>
 			</div>
+			{#if data.canAssignShop}
+				<div>
+					<label for="branch_id" class="mb-1 block text-sm font-medium text-[var(--text-secondary)]"
+						>Shop (limits which terminals they can use)</label
+					>
+					<select
+						id="branch_id"
+						name="branch_id"
+						class="w-full rounded-xl border border-[var(--border)] px-3 py-2 text-sm shadow-[var(--shadow-sm)]"
+					>
+						<option value="" selected={!staff.branch_id}>No shop assigned</option>
+						{#each data.branches ?? [] as b (b.id)}
+							<option value={b.id} selected={staff.branch_id === b.id}>{b.name}</option>
+						{/each}
+					</select>
+				</div>
+			{/if}
 			<div class="flex gap-2">
-				<a href="/dashboard/staff/{staff.id}" class="rounded-xl border border-[var(--border)] px-4 py-2 text-sm font-medium hover:bg-[var(--brand-muted)]">Cancel</a>
-				<button type="submit" class="rounded-xl px-4 py-2 text-sm font-semibold text-white shadow-[var(--shadow)] hover:opacity-95" style="background: linear-gradient(135deg, var(--brand) 0%, var(--brand-light) 100%);">Update</button>
+				<a
+					href="/dashboard/staff/{staff.id}"
+					class="rounded-xl border border-[var(--border)] px-4 py-2 text-sm font-medium hover:bg-[var(--brand-muted)]"
+					>Cancel</a
+				>
+				<button
+					type="submit"
+					class="rounded-xl px-4 py-2 text-sm font-semibold text-white shadow-[var(--shadow)] hover:opacity-95"
+					style="background: linear-gradient(135deg, var(--brand) 0%, var(--brand-light) 100%);"
+					>Update</button
+				>
 			</div>
 		</form>
 	</div>

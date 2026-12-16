@@ -61,6 +61,22 @@
 				>Save</button
 			>
 		</form>
+		<dl class="mt-4 space-y-2 border-t border-[var(--border)] pt-4 text-sm">
+			<div class="flex gap-3">
+				<dt class="w-28 shrink-0 text-[var(--text-muted)]">User ID</dt>
+				<dd class="truncate font-mono text-xs text-[var(--text-primary)]">{data.userId}</dd>
+			</div>
+			<div class="flex gap-3">
+				<dt class="w-28 shrink-0 text-[var(--text-muted)]">Role</dt>
+				<dd class="text-[var(--text-primary)] capitalize">{data.orgRole ?? '—'}</dd>
+			</div>
+			<div class="flex gap-3">
+				<dt class="w-28 shrink-0 text-[var(--text-muted)]">Member since</dt>
+				<dd class="text-[var(--text-primary)]">
+					{data.memberSince ? new Date(data.memberSince).toLocaleDateString() : '—'}
+				</dd>
+			</div>
+		</dl>
 	</div>
 
 	<div class="rounded-2xl border border-[var(--border)] bg-white p-6">
@@ -88,6 +104,20 @@
 					<p class="text-xs text-[var(--text-muted)]">/{data.org.slug}</p>
 				</div>
 			</div>
+			{#if data.orgIdForDisplay}
+				<dl class="mb-4 space-y-2 border-t border-[var(--border)] pt-4 text-sm">
+					<div class="flex gap-3">
+						<dt class="w-28 shrink-0 text-[var(--text-muted)]">Organisation ID</dt>
+						<dd class="truncate font-mono text-xs text-[var(--text-primary)]">
+							{data.orgIdForDisplay}
+						</dd>
+					</div>
+				</dl>
+				<p class="mb-4 text-[11px] text-[var(--text-muted)]">
+					The organisation ID is only visible to owners.
+				</p>
+			{/if}
+			<p class="mb-4 text-[11px] text-[var(--text-muted)]">The logo appears on your invoices.</p>
 			{#if canManage}
 				<form
 					method="POST"

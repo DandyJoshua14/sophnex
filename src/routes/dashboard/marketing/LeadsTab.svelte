@@ -33,6 +33,66 @@
 	let selected = $state<LeadRecord | null>(null);
 	let busy = $state<string | null>(null);
 
+	// Dashboard lead generator (no-extension alternative, Geoapify-powered).
+	// Category list must stay in sync with LEAD_CATEGORIES in
+	// src/lib/marketing/geoapify.ts.
+	const GEN_CATEGORIES = [
+		{ value: 'all', label: 'All businesses' },
+		{ value: 'catering.restaurant', label: 'Restaurants' },
+		{ value: 'catering.cafe', label: 'Cafes' },
+		{ value: 'catering.fast_food', label: 'Fast food' },
+		{ value: 'catering.bar', label: 'Bars & pubs' },
+		{ value: 'accommodation.hotel', label: 'Hotels' },
+		{ value: 'commercial.supermarket', label: 'Supermarkets' },
+		{ value: 'healthcare.pharmacy', label: 'Pharmacies' },
+		{ value: 'healthcare.dentist', label: 'Dentists' }
+	];
+	let genOpen = $state(false);
+	let genLocation = $state('');
+	let genCategory = $state('all');
+	let genRadius = $state(10);
+	let genBusy = $state(false);
+	let genResult = $state<string | null>(null);
+	let genError = $state<string | null>(null);
+
+	function openGenerate() {
+		genOpen = true;
+		genResult = null;
+		genError = null;
+	}
+
+	function closeGenerate() {
+		genOpen = false;
+		genBusy = false;
+	}
+
+	async function submitGenerate(e: SubmitEvent) {
+		e.preventDefault();
+		if (!genLocation.trim() || genBusy) return;
+		genBusy = true;
+		genResult = null;
+		genError = null;
+		try {
+			const res = await fetch('/api/marketing/leads/discover', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					location: genLocation.trim(),
+					category: genCategory,
+					radiusKm: genRadius
+				})
+			});
+			const body = await res.json().catch(() => ({}));
+			if (!res.ok) throw new Error(body.error || 'Lead generation failed.');
+			genResult = `Found ${body.total ?? 0} places near ${body.searched ?? genLocation}: added ${body.added ?? 0}, skipped ${body.skipped ?? 0} duplicates.`;
+			await invalidateAll();
+		} catch (err) {
+			genError = err instanceof Error ? err.message : 'Lead generation failed.';
+		} finally {
+			genBusy = false;
+		}
+	}
+
 	// Live updates from the extension (AGENTS.md §3/§8: postgres_changes on
 	// INSERT and UPDATE, never polling). Falls back to manual refresh.
 	onMount(() => {
@@ -173,6 +233,7 @@
 
 	function handleWindowKeydown(e: KeyboardEvent) {
 		if (e.key === 'Escape' && selected) closeModal();
+		if (e.key === 'Escape' && genOpen) closeGenerate();
 	}
 
 	// Focus the dialog on open (so keyboard users land inside it) and lock
@@ -220,6 +281,16 @@
 		>
 			Refresh
 		</button>
+		{#if canTrack}
+			<button
+				type="button"
+				data-tour="find-leads"
+				onclick={openGenerate}
+				class="rounded-lg bg-[var(--brand)] px-3 py-1 text-xs font-semibold text-white hover:opacity-95"
+			>
+				Find leads
+			</button>
+		{/if}
 	</div>
 
 	<!-- Collector setup: the ID to paste once into the extension popup -->
@@ -644,6 +715,124 @@
 						· enriched {formatLeadDate(selected.updated_at)}{/if}
 				</p>
 			</div>
+		</div>
+	</div>
+{/if}
+
+<!-- Lead generator modal (no-extension alternative, Geoapify-powered) -->
+{#if genOpen}
+	<!-- svelte-ignore a11y_no_static_element_interactions -->
+	<div
+		class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm"
+		onclick={closeGenerate}
+		onkeydown={(e) => {
+			if (e.key === 'Escape') closeGenerate();
+		}}
+	>
+		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+		<div
+			tabindex="-1"
+			class="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white shadow-xl focus:outline-none"
+			role="dialog"
+			aria-modal="true"
+			aria-label="Find leads"
+			onclick={(e) => e.stopPropagation()}
+			onkeydown={(e) => e.stopPropagation()}
+		>
+			<div class="flex items-start justify-between border-b border-[var(--border)] px-6 py-5">
+				<div>
+					<h3 class="text-lg font-bold text-[var(--text-primary)]">Find leads</h3>
+					<p class="mt-1 text-sm text-[var(--text-muted)]">
+						Generate business leads by location — no extension needed. Results are tagged to this
+						organisation and deduplicated automatically.
+					</p>
+				</div>
+				<button
+					type="button"
+					onclick={closeGenerate}
+					class="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--surface)]"
+					aria-label="Close"
+				>
+					<svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"
+						><path
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							stroke-width="2"
+							d="M6 18L18 6M6 6l12 12"
+						/></svg
+					>
+				</button>
+			</div>
+			<form onsubmit={submitGenerate} class="space-y-4 px-6 py-5">
+				<div>
+					<label
+						for="gen-location"
+						class="mb-1 block text-sm font-medium text-[var(--text-primary)]">Location</label
+					>
+					<input
+						id="gen-location"
+						type="text"
+						bind:value={genLocation}
+						required
+						maxlength="200"
+						placeholder="e.g. Ikeja, Lagos"
+						class="w-full rounded-xl border border-[var(--border)] px-3 py-2.5 text-sm"
+					/>
+				</div>
+				<div class="grid gap-4 sm:grid-cols-2">
+					<div>
+						<label
+							for="gen-category"
+							class="mb-1 block text-sm font-medium text-[var(--text-primary)]">Business type</label
+						>
+						<select
+							id="gen-category"
+							bind:value={genCategory}
+							class="w-full rounded-xl border border-[var(--border)] px-3 py-2.5 text-sm"
+						>
+							{#each GEN_CATEGORIES as c}
+								<option value={c.value}>{c.label}</option>
+							{/each}
+						</select>
+					</div>
+					<div>
+						<label
+							for="gen-radius"
+							class="mb-1 block text-sm font-medium text-[var(--text-primary)]"
+							>Radius (km, max 50)</label
+						>
+						<input
+							id="gen-radius"
+							type="number"
+							bind:value={genRadius}
+							min="1"
+							max="50"
+							class="w-full rounded-xl border border-[var(--border)] px-3 py-2.5 text-sm"
+						/>
+					</div>
+				</div>
+				{#if genError}
+					<p class="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{genError}</p>
+				{/if}
+				{#if genResult}
+					<p class="rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{genResult}</p>
+				{/if}
+				<div class="flex justify-end gap-2">
+					<button
+						type="button"
+						onclick={closeGenerate}
+						class="rounded-xl border border-[var(--border)] px-4 py-2 text-sm font-medium hover:bg-[var(--surface)]"
+						>Close</button
+					>
+					<button
+						type="submit"
+						disabled={genBusy || !genLocation.trim()}
+						class="rounded-xl bg-[var(--brand)] px-4 py-2 text-sm font-semibold text-white hover:opacity-95 disabled:opacity-60"
+					>
+						{genBusy ? 'Searching…' : 'Generate leads'}
+					</button>
+				</div>
+			</form>
 		</div>
 	</div>
 {/if}
