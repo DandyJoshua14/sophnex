@@ -1,15 +1,29 @@
 @import 'tailwindcss';
 
-/* Responsive base: prevent horizontal overflow, support notched devices */
+/* Responsive base: prevent horizontal overflow, support notched devices.
+   `clip` (unlike `hidden`) keeps position:sticky working. */
 html {
-	overflow-x: hidden;
+	overflow-x: clip;
 	-webkit-text-size-adjust: 100%;
 }
 body {
-	overflow-x: hidden;
+	overflow-x: clip;
 	min-width: 0;
 	font-family: var(--font-sans);
 	-webkit-font-smoothing: antialiased;
+}
+img,
+svg,
+video {
+	max-width: 100%;
+}
+/* Prevent iOS Safari auto-zoom on focus (inputs under 16px trigger it). */
+@media (max-width: 768px) {
+	input,
+	select,
+	textarea {
+		font-size: 16px !important;
+	}
 }
 
 /* BizOne design system – #090138 primary */
@@ -44,6 +58,82 @@ body {
 .font-display {
 	font-family: var(--font-display);
 	letter-spacing: -0.01em;
+}
+
+/* Dark theme tokens (toggled via data-theme="dark" on <html>) */
+:root[data-theme='dark'] {
+	color-scheme: dark;
+	--brand: #8b7bff;
+	--brand-light: #6d5cff;
+	--brand-dark: #4a2fd6;
+	--brand-muted: rgb(139 123 255 / 0.16);
+	--surface: #0a0a14;
+	--surface-elevated: #151524;
+	--text-primary: #f1f0f8;
+	--text-secondary: #b9b7cc;
+	--text-muted: #8f8ca6;
+	--border: rgb(255 255 255 / 0.12);
+	--shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.4);
+	--shadow: 0 4px 6px -1px rgb(0 0 0 / 0.45), 0 2px 4px -2px rgb(0 0 0 / 0.35);
+	--shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.5), 0 4px 6px -4px rgb(0 0 0 / 0.4);
+	--gradient-glow: radial-gradient(closest-side, rgb(124 92 255 / 0.28), transparent);
+}
+
+/*
+ * Consistency layer: much of the app uses var()-driven classes (flipped by
+ * the tokens above), but some surfaces hardcode whites/greys. Remap those
+ * utilities under the dark theme so cards, inputs and text stay consistent.
+ * Unlayered author CSS wins over Tailwind's layered utilities.
+ */
+html[data-theme='dark'] .bg-white {
+	background-color: var(--surface-elevated);
+}
+html[data-theme='dark'] .bg-slate-50 {
+	background-color: #171726;
+}
+html[data-theme='dark'] .bg-slate-100 {
+	background-color: #1d1d30;
+}
+html[data-theme='dark'] .bg-slate-200 {
+	background-color: #24243a;
+}
+html[data-theme='dark'] .text-slate-900,
+html[data-theme='dark'] .text-slate-800 {
+	color: var(--text-primary);
+}
+html[data-theme='dark'] .text-slate-700,
+html[data-theme='dark'] .text-slate-600 {
+	color: var(--text-secondary);
+}
+html[data-theme='dark'] .text-slate-500,
+html[data-theme='dark'] .text-slate-400 {
+	color: var(--text-muted);
+}
+html[data-theme='dark'] .border-slate-200,
+html[data-theme='dark'] .border-slate-300 {
+	border-color: var(--border);
+}
+html[data-theme='dark'] .glass-panel {
+	background: rgb(21 21 36 / 0.78);
+	border-color: rgb(255 255 255 / 0.1);
+	box-shadow: 0 12px 32px -12px rgb(0 0 0 / 0.55);
+}
+/* Printed invoices always render light, even in dark mode. */
+@media print {
+	html[data-theme='dark'] .bg-white {
+		background-color: #fff !important;
+	}
+	html[data-theme='dark'] .text-slate-900,
+	html[data-theme='dark'] .text-slate-800 {
+		color: #0f172a !important;
+	}
+	html[data-theme='dark'] .text-slate-700,
+	html[data-theme='dark'] .text-slate-600 {
+		color: #475569 !important;
+	}
+	html[data-theme='dark'] .border-slate-200 {
+		border-color: #e2e8f0 !important;
+	}
 }
 
 /* Frosted glass panel for AI surfaces */
@@ -192,5 +282,88 @@ body {
 	.invoice-document {
 		box-shadow: none;
 		border: none;
+	}
+}
+
+/* ── Boot splash (root layout) ─────────────────────────────────── */
+.splash {
+	position: fixed;
+	inset: 0;
+	z-index: 200;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 1.1rem;
+	background:
+		radial-gradient(60% 50% at 50% 38%, rgb(124 92 255 / 0.35), transparent 70%),
+		linear-gradient(160deg, #0a0a14 0%, #090138 60%, #050028 100%);
+	opacity: 1;
+	transition: opacity 450ms ease;
+}
+.splash-hide {
+	opacity: 0;
+	pointer-events: none;
+}
+.splash-logo {
+	width: 96px;
+	height: 96px;
+	border-radius: 22px;
+	box-shadow:
+		0 24px 60px -12px rgb(0 0 0 / 0.55),
+		0 0 0 1px rgb(255 255 255 / 0.08),
+		0 0 44px rgb(124 92 255 / 0.45);
+	animation: splash-pulse 1.6s ease-in-out infinite;
+}
+.splash-name {
+	font-family: var(--font-display);
+	font-size: 1.6rem;
+	font-weight: 700;
+	letter-spacing: -0.02em;
+	color: #fff;
+}
+.splash-name span {
+	color: #a78bff;
+}
+.splash-bar {
+	width: 150px;
+	height: 4px;
+	border-radius: 999px;
+	background: rgb(255 255 255 / 0.14);
+	overflow: hidden;
+}
+.splash-bar::after {
+	content: '';
+	display: block;
+	height: 100%;
+	width: 40%;
+	border-radius: inherit;
+	background: linear-gradient(90deg, #7c5cff, #2ee6a8);
+	animation: splash-slide 1.15s ease-in-out infinite;
+}
+@keyframes splash-pulse {
+	0%,
+	100% {
+		transform: scale(1);
+	}
+	50% {
+		transform: scale(1.05);
+	}
+}
+@keyframes splash-slide {
+	0% {
+		transform: translateX(-110%);
+	}
+	100% {
+		transform: translateX(280%);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.splash-logo,
+	.splash-bar::after {
+		animation: none;
+	}
+	.splash {
+		transition: none;
 	}
 }

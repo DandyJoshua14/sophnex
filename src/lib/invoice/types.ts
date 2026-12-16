@@ -52,6 +52,8 @@ export interface InvoiceRecord {
 	status: InvoiceStatus | null;
 	total_amount: number | null;
 	updated_at: string | null;
+	org_id?: string | null;
+	virtual_terminal_id?: string | null;
 }
 
 /** Form/editable line item (subtotal computed) */

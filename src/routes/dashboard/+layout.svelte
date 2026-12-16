@@ -4,6 +4,7 @@
 	import { enhance } from '$app/forms';
 	import { fly } from 'svelte/transition';
 	import Toast from '$lib/components/Toast.svelte';
+	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
 	import PageLoader from '$lib/components/PageLoader.svelte';
 	import TourGuide from '$lib/onboarding/TourGuide.svelte';
 	import { canWrite } from '$lib/organisations/roles';
@@ -462,6 +463,7 @@
 				</span>
 			{/if}
 
+			<ThemeToggle />
 			<div class="relative flex min-w-0 shrink-0 items-center gap-2 sm:gap-3">
 				{#if data.user}
 					<button

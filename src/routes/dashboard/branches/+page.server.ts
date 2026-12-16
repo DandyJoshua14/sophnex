@@ -25,9 +25,36 @@ export async function load(event: RequestEvent) {
 		terminalCount.set(t.branch_id, (terminalCount.get(t.branch_id) ?? 0) + 1);
 	}
 
+	// Distinct staff per branch: primary staff.branch_id + junction assignments.
+	const { data: staffRows } = await admin.from('staff').select('id, branch_id').eq('org_id', orgId);
+	const staffIds = ((staffRows ?? []) as { id: string }[]).map((s) => s.id);
+	const staffByBranch = new Map<string, Set<string>>();
+	const addStaff = (branchId: string | null | undefined, staffId: string) => {
+		if (!branchId) return;
+		const set = staffByBranch.get(branchId) ?? new Set<string>();
+		set.add(staffId);
+		staffByBranch.set(branchId, set);
+	};
+	for (const s of (staffRows ?? []) as { id: string; branch_id?: string | null }[]) {
+		addStaff(s.branch_id, s.id);
+	}
+	if (staffIds.length > 0) {
+		const { data: links } = await admin
+			.from('staff_branches')
+			.select('staff_id, branch_id')
+			.in('staff_id', staffIds);
+		for (const l of (links ?? []) as { staff_id: string; branch_id: string }[]) {
+			addStaff(l.branch_id, l.staff_id);
+		}
+	}
+
 	return {
 		orgId,
-		branches: (branches ?? []).map((b) => ({ ...b, terminal_count: terminalCount.get(b.id) ?? 0 }))
+		branches: (branches ?? []).map((b) => ({
+			...b,
+			terminal_count: terminalCount.get(b.id) ?? 0,
+			staff_count: staffByBranch.get(b.id)?.size ?? 0
+		}))
 	};
 }
 

@@ -12,12 +12,18 @@
 		status?: InvoiceStatus;
 		/** Hide print-only elements on screen (e.g. for form view) */
 		showPrintActions?: boolean;
+		/** Show the Edit invoice button (only with an active session) */
+		canEdit?: boolean;
 		/** Total amount paid so far (from payments) */
 		totalPaid?: number;
 		/** Organisation display name (defaults to BizOne branding) */
 		orgName?: string | null;
 		/** Organisation logo URL (shown when set) */
 		orgLogoUrl?: string | null;
+		/** Bank account shown for payment (virtual terminal DAN or org bank details) */
+		bankName?: string | null;
+		bankAccountNumber?: string | null;
+		bankAccountName?: string | null;
 	}
 
 	let {
@@ -25,9 +31,13 @@
 		invoiceId = '',
 		status,
 		showPrintActions = false,
+		canEdit = false,
 		totalPaid,
 		orgName = null,
-		orgLogoUrl = null
+		orgLogoUrl = null,
+		bankName = null,
+		bankAccountNumber = null,
+		bankAccountName = null
 	}: Props = $props();
 	const remaining = $derived(
 		typeof totalPaid === 'number' ? Math.round((details.total - totalPaid) * 100) / 100 : null
@@ -90,22 +100,32 @@
 		{/if}
 	</header>
 
-	<!-- Bank / account details -->
-	<section class="mb-8 rounded-lg bg-slate-50 p-4">
-		<h2 class="mb-2 text-xs font-semibold tracking-wider text-slate-500 uppercase">
-			Account details
-		</h2>
-		<dl class="grid gap-1 text-sm sm:grid-cols-2">
-			<div>
-				<dt class="text-slate-500">Account Number</dt>
-				<dd class="font-medium text-slate-900">1029884624</dd>
-			</div>
-			<div>
-				<dt class="text-slate-500">Bank</dt>
-				<dd class="font-medium text-slate-900">United Bank for Africa (UBA)</dd>
-			</div>
-		</dl>
-	</section>
+	<!-- Bank / account details (virtual terminal DAN, else org bank, else hidden) -->
+	{#if bankAccountNumber}
+		<section class="mb-8 rounded-lg bg-slate-50 p-4">
+			<h2 class="mb-2 text-xs font-semibold tracking-wider text-slate-500 uppercase">
+				Account details
+			</h2>
+			<dl class="grid gap-1 text-sm sm:grid-cols-2">
+				<div>
+					<dt class="text-slate-500">Account Number</dt>
+					<dd class="font-medium text-slate-900">{bankAccountNumber}</dd>
+				</div>
+				{#if bankName}
+					<div>
+						<dt class="text-slate-500">Bank</dt>
+						<dd class="font-medium text-slate-900">{bankName}</dd>
+					</div>
+				{/if}
+				{#if bankAccountName}
+					<div>
+						<dt class="text-slate-500">Account Name</dt>
+						<dd class="font-medium text-slate-900">{bankAccountName}</dd>
+					</div>
+				{/if}
+			</dl>
+		</section>
+	{/if}
 
 	<!-- Client + invoice date -->
 	<div class="mb-8 grid gap-8 sm:grid-cols-2">
@@ -217,7 +237,7 @@
 			>
 				Print / Save as PDF
 			</button>
-			{#if invoiceId}
+			{#if invoiceId && canEdit}
 				<a
 					href="/invoice/{invoiceId}/edit"
 					class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"

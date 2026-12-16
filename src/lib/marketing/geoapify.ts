@@ -43,7 +43,7 @@ async function geoFetchJson(url: string): Promise<unknown> {
 	const res = await fetch(url);
 	if (!res.ok) {
 		const text = await res.text().catch(() => '');
-		throw new Error(`Geoapify request failed (${res.status}). ${text.slice(0, 160)}`);
+		throw new Error(`Lead search request failed (${res.status}). ${text.slice(0, 160)}`);
 	}
 	return res.json() as Promise<unknown>;
 }
@@ -52,6 +52,10 @@ export interface GeoPoint {
 	lon: number;
 	lat: number;
 	label: string;
+	/** Geoapify boundary id, present for area results (city/state/country…). */
+	placeId?: string;
+	/** Raw geocode result_type ('administrative', 'street', 'amenity', …). */
+	resultType?: string;
 }
 
 /** Turn a free-text location ("Ikeja, Lagos") into coordinates. */
@@ -60,13 +64,50 @@ export async function geocodeLocation(query: string): Promise<GeoPoint> {
 		`${GEOCODE_URL}?text=${encodeURIComponent(query)}` +
 		`&limit=1&format=json&apiKey=${encodeURIComponent(apiKey())}`;
 	const body = (await geoFetchJson(url)) as {
-		results?: { lon?: number; lat?: number; formatted?: string }[];
+		results?: {
+			lon?: number;
+			lat?: number;
+			formatted?: string;
+			place_id?: string;
+			result_type?: string;
+		}[];
 	};
 	const first = body.results?.[0];
 	if (typeof first?.lon !== 'number' || typeof first?.lat !== 'number') {
 		throw new Error(`Could not find the location "${query}". Try a city or area name.`);
 	}
-	return { lon: first.lon, lat: first.lat, label: first.formatted ?? query };
+	return {
+		lon: first.lon,
+		lat: first.lat,
+		label: first.formatted ?? query,
+		placeId: typeof first.place_id === 'string' ? first.place_id : undefined,
+		resultType: typeof first.result_type === 'string' ? first.result_type : undefined
+	};
+}
+
+/** Geocode result types that describe an area (vs a street/building/POI). */
+const AREA_RESULT_TYPES = new Set([
+	'administrative',
+	'state',
+	'country',
+	'county',
+	'region',
+	'city',
+	'district',
+	'suburb',
+	'postcode',
+	'neighbourhood',
+	'neighborhood'
+]);
+
+/** True when the geocoded point is a searchable boundary (e.g. "Texas"). */
+export function isAreaPoint(point: GeoPoint): boolean {
+	return (
+		typeof point.placeId === 'string' &&
+		point.placeId.length > 0 &&
+		typeof point.resultType === 'string' &&
+		AREA_RESULT_TYPES.has(point.resultType.toLowerCase())
+	);
 }
 
 export interface PlaceSummary {
@@ -85,19 +126,48 @@ interface PlacesResponse {
 	}[];
 }
 
-/** Places search inside a circle, ordered by proximity. */
-export async function searchPlaces(
-	point: GeoPoint,
+/**
+ * Ordered Places query fragments (filter/bias) for a location search.
+ *
+ * Why this exists: geocoding a broad area ("Texas") yields one centroid —
+ * a hard 10 km circle there routinely contains zero businesses, so a naive
+ * circle-only search reports "0 places" for perfectly good locations.
+ * Strategy, in order, stopping at the first non-empty result:
+ *  - radius given: that circle, then progressively wider circles, then a
+ *    proximity-ranked search (nearest places, no hard boundary);
+ *  - radius omitted + area result: search inside the named boundary
+ *    (filter=place:…), then the default circle, then proximity.
+ */
+export function planPlacesSearch(point: GeoPoint, radiusKm: number | null): string[] {
+	const { lon, lat } = point;
+	const prox = `bias=proximity:${lon},${lat}`;
+	const circle = (km: number) => `filter=circle:${lon},${lat},${Math.round(km * 1000)}&${prox}`;
+	const plans: string[] = [];
+	if (radiusKm !== null) {
+		plans.push(circle(radiusKm));
+		for (const km of [25, 50, 100, 250]) {
+			if (km > radiusKm) plans.push(circle(km));
+		}
+	} else {
+		if (isAreaPoint(point)) {
+			plans.push(`filter=place:${encodeURIComponent(point.placeId as string)}&${prox}`);
+		}
+		plans.push(circle(DEFAULT_RADIUS_KM));
+	}
+	plans.push(prox);
+	return plans;
+}
+
+async function fetchPlaces(
 	categories: string,
-	radiusKm: number,
+	planParams: string,
 	limit: number
 ): Promise<PlaceSummary[]> {
-	const radiusM = Math.round(radiusKm * 1000);
+	// categories comes from our whitelist (letters, dots, commas) — send raw
+	// like the Geoapify docs examples; encoding commas can break list parsing.
 	const url =
-		`${PLACES_URL}?categories=${encodeURIComponent(categories)}` +
-		`&filter=circle:${point.lon},${point.lat},${radiusM}` +
-		`&bias=proximity:${point.lon},${point.lat}` +
-		`&limit=${limit}&apiKey=${encodeURIComponent(apiKey())}`;
+		`${PLACES_URL}?categories=${categories}` +
+		`&${planParams}&limit=${limit}&apiKey=${encodeURIComponent(apiKey())}`;
 	const body = (await geoFetchJson(url)) as PlacesResponse;
 	return (body.features ?? [])
 		.map((f) => f.properties ?? {})
@@ -111,6 +181,38 @@ export async function searchPlaces(
 			categories: Array.isArray(p.categories) ? (p.categories as string[]) : undefined,
 			website: typeof p.website === 'string' ? p.website : undefined
 		}));
+}
+
+/** Places search inside a circle, ordered by proximity. */
+export async function searchPlaces(
+	point: GeoPoint,
+	categories: string,
+	radiusKm: number,
+	limit: number
+): Promise<PlaceSummary[]> {
+	return fetchPlaces(
+		categories,
+		`filter=circle:${point.lon},${point.lat},${Math.round(radiusKm * 1000)}` +
+			`&bias=proximity:${point.lon},${point.lat}`,
+		limit
+	);
+}
+
+/**
+ * Find places for a location, following planPlacesSearch until a strategy
+ * returns results. `radiusKm: null` means the user left radius optional.
+ */
+export async function findPlacesNear(
+	point: GeoPoint,
+	categories: string,
+	radiusKm: number | null,
+	limit: number
+): Promise<PlaceSummary[]> {
+	for (const params of planPlacesSearch(point, radiusKm)) {
+		const places = await fetchPlaces(categories, params, limit);
+		if (places.length > 0) return places;
+	}
+	return [];
 }
 
 export interface PlaceDetails {
@@ -173,7 +275,9 @@ export function mapPlaceToLead(
 		email,
 		website_url: website,
 		source_url: website,
-		notes: `Geoapify ${place.place_id}${place.formatted ? ` · ${place.formatted}` : ''}`,
+		// No provider branding in stored notes — the dashboard never exposes
+		// which service sourced a lead; keep only the human-readable address.
+		notes: place.formatted ?? null,
 		created_by: orgId
 	};
 }

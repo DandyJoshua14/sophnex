@@ -47,6 +47,7 @@ export async function insertStaff(
 			role: row.role ?? null,
 			email: row.email ?? null,
 			phone: row.phone ?? null,
+			whatsapp_number: row.whatsapp_number ?? null,
 			salary: row.salary ?? null,
 			employment_type: row.employment_type ?? null,
 			status: row.status ?? 'active',
@@ -65,5 +66,31 @@ export async function updateStaff(
 	row: Partial<StaffRecord> & { branch_id?: string | null }
 ): Promise<{ error: unknown }> {
 	const { error } = await client.from('staff').update(row).eq('id', id);
+	return { error: error ?? null };
+}
+
+/** Branch ids assigned to a staff member via the junction table. */
+export async function getStaffBranchIds(
+	client: SupabaseClient,
+	staffId: string
+): Promise<string[]> {
+	const { data } = await client.from('staff_branches').select('branch_id').eq('staff_id', staffId);
+	return ((data ?? []) as { branch_id?: string | null }[])
+		.map((r) => r.branch_id)
+		.filter((b): b is string => !!b);
+}
+
+/** Replace a staff member's junction assignments (primary branch_id untouched). */
+export async function setStaffBranches(
+	client: SupabaseClient,
+	staffId: string,
+	branchIds: string[]
+): Promise<{ error: unknown }> {
+	const { error: delError } = await client.from('staff_branches').delete().eq('staff_id', staffId);
+	if (delError) return { error: delError };
+	if (branchIds.length === 0) return { error: null };
+	const { error } = await client
+		.from('staff_branches')
+		.insert(branchIds.map((branch_id) => ({ staff_id: staffId, branch_id })));
 	return { error: error ?? null };
 }

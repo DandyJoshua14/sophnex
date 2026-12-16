@@ -4,6 +4,7 @@ import { createAdminClient } from '$lib/supabase/server';
 import { getRoleForOrg, getUserMemberships, resolveActiveOrgId } from '$lib/organisations/orgs';
 import { canManageOrg } from '$lib/organisations/roles';
 import { friendlyError } from '$lib/ui/friendly-error';
+import { listNigerianBanks, resolveAccountNumber } from '$lib/payments/paystack';
 
 export async function load(event: RequestEvent) {
 	const user = event.locals.user;
@@ -33,6 +34,17 @@ export async function load(event: RequestEvent) {
 		memberSince = (membership as { created_at?: string } | null)?.created_at ?? null;
 	}
 
+	// Nigerian bank list for the banking form (Paystack). Failure degrades to
+	// an empty list + flag rather than breaking the whole profile page.
+	let banks: { name: string; code: string }[] = [];
+	let banksUnavailable = false;
+	try {
+		banks = await listNigerianBanks();
+	} catch (e) {
+		console.error('Failed to load Nigerian banks:', e);
+		banksUnavailable = true;
+	}
+
 	return {
 		profile,
 		org,
@@ -40,7 +52,10 @@ export async function load(event: RequestEvent) {
 		email: user.email ?? '',
 		// Organisation ID is owner-only; the user ID is never sent to the client.
 		orgIdForDisplay: role === 'owner' ? activeOrgId : null,
-		memberSince
+		memberSince,
+		banks,
+		banksUnavailable,
+		isOwner: role === 'owner'
 	};
 }
 
@@ -61,6 +76,76 @@ export const actions: Actions = {
 
 	// No updateOrg action: an organisation's identity (name/slug) is set at
 	// creation and cannot be edited afterwards.
+
+	updateBanking: async (event) => {
+		const user = event.locals.user;
+		if (!user) throw redirect(303, '/login');
+		const admin = createAdminClient();
+		const memberships = await getUserMemberships(admin, user.id);
+		const activeOrgId = resolveActiveOrgId(event.cookies.get('active_org'), memberships as never);
+		const role = getRoleForOrg(memberships as never, activeOrgId);
+		if (!activeOrgId || role !== 'owner')
+			return fail(403, { error: 'Only organisation owners can set banking details.' });
+
+		const formData = await event.request.formData();
+		const bankCode = String(formData.get('bank_code') ?? '').trim();
+		const accountNumber = String(formData.get('account_number') ?? '').replace(/\s/g, '');
+
+		// Both empty clears the saved details.
+		if (!bankCode && !accountNumber) {
+			const { error } = await admin
+				.from('organisations')
+				.update({
+					bank_code: null,
+					bank_name: null,
+					bank_account_number: null,
+					bank_account_name: null
+				})
+				.eq('id', activeOrgId);
+			if (error) return fail(400, { error: friendlyError(error) });
+			return { success: 'Banking details cleared.' };
+		}
+		if (!bankCode || !/^\d{10}$/.test(accountNumber)) {
+			return fail(400, {
+				error: 'Select a bank and enter a 10-digit account number.'
+			});
+		}
+
+		let resolved;
+		try {
+			resolved = await resolveAccountNumber(bankCode, accountNumber);
+		} catch (e) {
+			console.error('Banking save resolve failed:', e);
+			return fail(400, {
+				error:
+					e instanceof Error
+						? e.message
+						: 'Could not verify that account. Check the bank and number.'
+			});
+		}
+		let bankName = String(formData.get('bank_name') ?? '').trim();
+		try {
+			const banks = await listNigerianBanks();
+			const found = banks.find((b) => b.code === bankCode);
+			if (found) bankName = found.name;
+			else if (banks.length > 0)
+				return fail(400, { error: 'Unknown bank. Please select it from the list.' });
+		} catch {
+			/* keep submitted bank_name; the account itself verified above */
+		}
+
+		const { error } = await admin
+			.from('organisations')
+			.update({
+				bank_code: bankCode,
+				bank_name: bankName || null,
+				bank_account_number: resolved.accountNumber,
+				bank_account_name: resolved.accountName
+			})
+			.eq('id', activeOrgId);
+		if (error) return fail(400, { error: friendlyError(error) });
+		return { success: `Banking details saved for ${resolved.accountName}.` };
+	},
 
 	uploadLogo: async (event) => {
 		const user = event.locals.user;

@@ -34,7 +34,15 @@ function isManager(role: OrgRole | null): boolean {
 	return role === 'owner' || role === 'admin';
 }
 
-/** Branches of the org the user belongs to as staff (matched by email). */
+/** Dedupe branch ids, dropping null/empty, preserving first-seen order. */
+export function uniqueBranchIds(values: (string | null | undefined)[]): string[] {
+	return [...new Set(values.filter((b): b is string => !!b))];
+}
+
+/**
+ * Branches the user belongs to as staff (matched by email): their primary
+ * staff.branch_id plus every junction assignment in staff_branches.
+ */
 export async function staffBranchIds(
 	admin: SupabaseClient,
 	orgId: string,
@@ -43,12 +51,20 @@ export async function staffBranchIds(
 	if (!userEmail) return [];
 	const { data } = await admin
 		.from('staff')
-		.select('branch_id')
+		.select('id, branch_id')
 		.eq('org_id', orgId)
 		.ilike('email', userEmail);
-	return ((data ?? []) as { branch_id?: string | null }[])
-		.map((r) => r.branch_id)
-		.filter((b): b is string => !!b);
+	const rows = (data ?? []) as { id?: string; branch_id?: string | null }[];
+	const staffIds = rows.map((r) => r.id).filter((id): id is string => !!id);
+	let junction: string[] = [];
+	if (staffIds.length > 0) {
+		const { data: links } = await admin
+			.from('staff_branches')
+			.select('branch_id')
+			.in('staff_id', staffIds);
+		junction = ((links ?? []) as { branch_id?: string | null }[]).map((r) => r.branch_id ?? '');
+	}
+	return uniqueBranchIds([...rows.map((r) => r.branch_id), ...junction]);
 }
 
 export interface TerminalRow extends VisibleTerminal {

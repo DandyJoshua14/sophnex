@@ -41,6 +41,7 @@ export interface StaffRecord {
 	status: StaffStatus | null;
 	org_id?: string | null;
 	branch_id?: string | null;
+	whatsapp_number?: string | null;
 	created_at: string | null;
 }
 

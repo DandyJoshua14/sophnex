@@ -32,9 +32,13 @@
 			invoiceId={data.invoice.id}
 			status={data.invoice.status ?? undefined}
 			showPrintActions={true}
+			canEdit={data.loggedIn ?? false}
 			totalPaid={data.totalPaid ?? 0}
 			orgName={data.org?.name ?? null}
 			orgLogoUrl={data.org?.logo_url ?? null}
+			bankName={data.accountDetails?.bankName ?? null}
+			bankAccountNumber={data.accountDetails?.accountNumber ?? null}
+			bankAccountName={data.accountDetails?.accountName ?? null}
 		/>
 	</div>
 {/if}

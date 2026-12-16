@@ -13,6 +13,24 @@ export async function load(event: RequestEvent) {
 	const supabase = createClient(event);
 
 	try {
+		// Active-org scope for invoice/payment figures (payments previously
+		// summed across every organisation via the null-permissive RLS).
+		let orgId: string | null = null;
+		try {
+			const user = event.locals.user;
+			if (user) {
+				const admin = createAdminClient();
+				const memberships = await getUserMemberships(admin, user.id);
+				orgId = resolveActiveOrgId(event.cookies.get('active_org'), memberships as never);
+			}
+		} catch (e) {
+			console.error('Failed to resolve overview scope:', e);
+		}
+		const orgFilter = orgId ? `org_id.eq.${orgId},org_id.is.null` : null;
+		const paidQ = supabase.from('invoices').select('total_amount').eq('status', 'paid');
+		const paymentsSumQ = supabase.from('payments').select('amount');
+		const invoicesSumQ = supabase.from('invoices').select('total_amount');
+
 		const [
 			invoicesRes,
 			paymentsRes,
@@ -22,13 +40,13 @@ export async function load(event: RequestEvent) {
 			allPaymentsRes,
 			allInvoicesRes
 		] = await Promise.all([
-			getInvoices(supabase, { limit: 5, sortBy: 'date_created', sortDir: 'desc' }),
-			getPayments(supabase, { limit: 5 }),
+			getInvoices(supabase, { limit: 5, sortBy: 'date_created', sortDir: 'desc', orgId }),
+			getPayments(supabase, { limit: 5, orgId }),
 			getProjects(supabase, { limit: 100 }),
 			getStaff(supabase, { limit: 100 }),
-			supabase.from('invoices').select('total_amount').eq('status', 'paid'),
-			supabase.from('payments').select('amount'),
-			supabase.from('invoices').select('total_amount')
+			orgFilter ? paidQ.or(orgFilter) : paidQ.is('org_id', null),
+			orgFilter ? paymentsSumQ.or(orgFilter) : paymentsSumQ.is('org_id', null),
+			orgFilter ? invoicesSumQ.or(orgFilter) : invoicesSumQ.is('org_id', null)
 		]);
 
 		const paidRows = (paidSumRes.data ?? []) as Array<{ total_amount: number | null }>;

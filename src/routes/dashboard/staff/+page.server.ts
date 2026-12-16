@@ -1,5 +1,6 @@
-import { createClient } from '$lib/supabase/server';
+import { createAdminClient, createClient } from '$lib/supabase/server';
 import { getStaff } from '$lib/db/staff';
+import { uniqueBranchIds } from '$lib/db/terminals';
 import { getUserMemberships, resolveActiveOrgId } from '$lib/organisations/orgs';
 import type { RequestEvent } from '@sveltejs/kit';
 
@@ -36,20 +37,35 @@ export async function load(event: RequestEvent) {
 			orgId
 		});
 		let branchNames: Record<string, string> = {};
+		const shopsByStaff = new Map<string, string[]>();
 		if (orgId) {
-			const { data: branches } = await supabase
+			const admin = createAdminClient();
+			const { data: branches } = await admin
 				.from('branches')
 				.select('id, name')
 				.eq('org_id', orgId);
 			branchNames = Object.fromEntries(
 				(branches ?? []).map((b: { id: string; name: string }) => [b.id, b.name])
 			);
+			const staffIds = (staff ?? []).map((s) => s.id).filter(Boolean) as string[];
+			if (staffIds.length > 0) {
+				const { data: links } = await admin
+					.from('staff_branches')
+					.select('staff_id, branch_id')
+					.in('staff_id', staffIds);
+				for (const l of (links ?? []) as { staff_id: string; branch_id: string }[]) {
+					const list = shopsByStaff.get(l.staff_id) ?? [];
+					list.push(l.branch_id);
+					shopsByStaff.set(l.staff_id, list);
+				}
+			}
 		}
 		return {
-			staff: (staff ?? []).map((s) => ({
-				...s,
-				branch_name: (s.branch_id && branchNames[s.branch_id]) || null
-			})),
+			staff: (staff ?? []).map((s) => {
+				const ids = uniqueBranchIds([s.branch_id, ...(shopsByStaff.get(s.id) ?? [])]);
+				const names = ids.map((id) => branchNames[id]).filter(Boolean) as string[];
+				return { ...s, branch_name: names.length > 0 ? names.join(', ') : null };
+			}),
 			total,
 			page,
 			totalPages: Math.ceil(total / limit) || 1,

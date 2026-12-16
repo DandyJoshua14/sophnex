@@ -94,6 +94,24 @@
 			/>
 		</div>
 		<div>
+			<label
+				for="whatsapp_number"
+				class="mb-1 block text-sm font-medium text-[var(--text-secondary)]"
+				>WhatsApp number (payment alerts)</label
+			>
+			<input
+				id="whatsapp_number"
+				name="whatsapp_number"
+				type="tel"
+				inputmode="tel"
+				placeholder="e.g. 0803 123 4567"
+				class="w-full rounded-xl border border-[var(--border)] px-3 py-2 text-sm shadow-[var(--shadow-sm)]"
+			/>
+			<p class="mt-1 text-xs text-[var(--text-muted)]">
+				Gets instant WhatsApp alerts when payments land on this shop's terminals.
+			</p>
+		</div>
+		<div>
 			<label for="salary" class="mb-1 block text-sm font-medium text-[var(--text-secondary)]"
 				>Salary</label
 			>
@@ -139,21 +157,23 @@
 			</select>
 		</div>
 		{#if data.canAssignShop}
-			<div>
-				<label for="branch_id" class="mb-1 block text-sm font-medium text-[var(--text-secondary)]"
-					>Shop (limits which terminals they can use)</label
+			<fieldset>
+				<legend class="mb-1 text-sm font-medium text-[var(--text-secondary)]"
+					>Shops (tick all that apply — limits which terminals they can use)</legend
 				>
-				<select
-					id="branch_id"
-					name="branch_id"
-					class="w-full rounded-xl border border-[var(--border)] px-3 py-2 text-sm shadow-[var(--shadow-sm)]"
+				<div
+					class="max-h-40 space-y-2 overflow-y-auto rounded-xl border border-[var(--border)] bg-white px-3 py-2.5 shadow-[var(--shadow-sm)]"
 				>
-					<option value="">No shop assigned</option>
 					{#each data.branches ?? [] as b (b.id)}
-						<option value={b.id}>{b.name}</option>
+						<label class="flex items-center gap-2 text-sm text-[var(--text-primary)]">
+							<input type="checkbox" name="branch_ids" value={b.id} class="h-4 w-4 rounded" />
+							{b.name}
+						</label>
+					{:else}
+						<p class="text-sm text-[var(--text-muted)]">No shops yet — add a branch first.</p>
 					{/each}
-				</select>
-			</div>
+				</div>
+			</fieldset>
 		{/if}
 		<div class="flex gap-2">
 			<a

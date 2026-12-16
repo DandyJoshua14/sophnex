@@ -7,28 +7,32 @@ export async function load(event: RequestEvent) {
 	if (!user) throw redirect(303, '/login');
 
 	const admin = createAdminClient();
-	let memberships: Array<{
+	// Memberships and tour state are independent — load them concurrently so
+	// every dashboard navigation pays one round-trip of latency, not two.
+	type Memberships = Array<{
 		org_id: string;
 		role: string;
 		organisations: { id: string; name: string; slug: string; logo_url: string | null } | null;
-	}> = [];
-	try {
-		memberships = await getUserMemberships(admin, user.id);
-	} catch (e) {
-		console.error('Failed to load memberships:', e);
-	}
-
-	let tourState: Record<string, string> = {};
-	try {
-		const { data: profile } = await admin
-			.from('profiles')
-			.select('tour_state')
-			.eq('user_id', user.id)
-			.maybeSingle();
-		tourState = (profile as { tour_state?: Record<string, string> } | null)?.tour_state ?? {};
-	} catch (e) {
-		console.error('Failed to load tour state:', e);
-	}
+	}>;
+	const [memberships, tourState] = await Promise.all([
+		getUserMemberships(admin, user.id).catch((e): Memberships => {
+			console.error('Failed to load memberships:', e);
+			return [];
+		}),
+		(async (): Promise<Record<string, string>> => {
+			try {
+				const { data: profile } = await admin
+					.from('profiles')
+					.select('tour_state')
+					.eq('user_id', user.id)
+					.maybeSingle();
+				return (profile as { tour_state?: Record<string, string> } | null)?.tour_state ?? {};
+			} catch (e) {
+				console.error('Failed to load tour state:', e);
+				return {};
+			}
+		})()
+	]);
 
 	if (!memberships.length) {
 		return {

@@ -387,6 +387,11 @@ export const PAGE_TOURS: PageTour[] = [
 				body: 'This is the name shown across the dashboard, including the account menu.'
 			},
 			{
+				target: '[data-tour="banking"]',
+				title: 'Banking details',
+				body: 'The owner’s bank account appears on invoices that have no virtual terminal assigned. Verify the account name before saving.'
+			},
+			{
 				target: '[data-tour="replay-tours"]',
 				title: 'Replay any tour',
 				body: 'Reset all page tours here any time you want a refresher — the guide for the current page starts again immediately.'

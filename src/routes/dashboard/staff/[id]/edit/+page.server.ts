@@ -1,17 +1,20 @@
 import { redirect } from '@sveltejs/kit';
 import { createAdminClient, createClient } from '$lib/supabase/server';
-import { getStaffById, updateStaff } from '$lib/db/staff';
+import { getStaffBranchIds, getStaffById, setStaffBranches, updateStaff } from '$lib/db/staff';
+import { uniqueBranchIds } from '$lib/db/terminals';
 import { getUserMemberships, resolveActiveOrgId, getRoleForOrg } from '$lib/organisations/orgs';
 import { canWrite, canManageMembers } from '$lib/organisations/roles';
 import type { RequestEvent } from '@sveltejs/kit';
 
 export async function load(event: RequestEvent) {
 	const id = event.params.id;
-	if (!id) return { staff: null, branches: [], canAssignShop: false };
+	if (!id)
+		return { staff: null, branches: [], canAssignShop: false, staffBranchIds: [] as string[] };
 	const supabase = createClient(event);
 	const staff = await getStaffById(supabase, id).catch(() => null);
 	let branches: { id: string; name: string }[] = [];
 	let canAssignShop = false;
+	let assignedBranchIds: string[] = [];
 	try {
 		const {
 			data: { user }
@@ -29,11 +32,21 @@ export async function load(event: RequestEvent) {
 					.order('name');
 				branches = (data ?? []) as { id: string; name: string }[];
 			}
+			if (staff) {
+				const admin = createAdminClient();
+				const junction = await getStaffBranchIds(admin, (staff as { id: string }).id).catch(
+					() => []
+				);
+				assignedBranchIds = uniqueBranchIds([
+					(staff as { branch_id?: string | null }).branch_id,
+					...junction
+				]);
+			}
 		}
 	} catch {
 		/* form still renders; shop assignment just unavailable */
 	}
-	return { staff, branches, canAssignShop };
+	return { staff, branches, canAssignShop, staffBranchIds: assignedBranchIds };
 }
 
 export const actions = {
@@ -54,31 +67,53 @@ export const actions = {
 			return { error: 'Your role cannot edit staff.' };
 		}
 		// Only owners/admins reassign shops; everyone else leaves it untouched.
-		const branch_id = String(formData.get('branch_id') ?? '') || null;
-		if (branch_id && !canManageMembers(getRoleForOrg(memberships as never, activeOrgId))) {
-			return { error: 'Only owners and admins can assign shops.' };
-		}
-		if (branch_id) {
-			const { data: branch } = await supabase
+		// The multi-shop checkboxes only render for managers, so a missing
+		// field means "not editing assignments" (preserve existing).
+		const hasBranchField = formData.has('branch_ids');
+		const branchIds = [
+			...new Set(
+				formData
+					.getAll('branch_ids')
+					.map((v) => String(v).trim())
+					.filter(Boolean)
+			)
+		];
+		const admin = createAdminClient();
+		if (hasBranchField && branchIds.length > 0) {
+			if (!canManageMembers(getRoleForOrg(memberships as never, activeOrgId))) {
+				return { error: 'Only owners and admins can assign shops.' };
+			}
+			const { data: found } = await admin
 				.from('branches')
 				.select('id')
-				.eq('id', branch_id)
 				.eq('org_id', activeOrgId)
-				.maybeSingle();
-			if (!branch) return { error: 'Unknown shop.' };
+				.in('id', branchIds);
+			if ((found ?? []).length !== branchIds.length) return { error: 'Unknown shop.' };
+		}
+		const whatsapp_number = formData.get('whatsapp_number')?.toString()?.trim() || null;
+		if (whatsapp_number && !/^\+?[0-9\s-]{7,}$/.test(whatsapp_number)) {
+			return { error: 'Enter a valid WhatsApp number.' };
 		}
 		const { error } = await updateStaff(supabase, id, {
 			full_name: formData.get('full_name')?.toString() ?? null,
 			role: formData.get('role')?.toString() ?? null,
 			email: formData.get('email')?.toString() ?? null,
 			phone: formData.get('phone')?.toString() ?? null,
+			whatsapp_number,
 			salary: salaryVal,
 			employment_type:
 				(formData.get('employment_type') as 'full-time' | 'part-time' | 'contract') ?? null,
 			status: (formData.get('status') as 'active' | 'inactive') ?? null,
-			...(branch_id !== null || formData.get('branch_id') !== null ? { branch_id } : {})
+			...(hasBranchField ? { branch_id: branchIds[0] ?? null } : {})
 		});
 		if (error) return { error: 'Failed to update' };
+		if (hasBranchField) {
+			const { error: linkError } = await setStaffBranches(admin, id, branchIds);
+			if (linkError) {
+				console.error('Failed to save staff shop assignments:', linkError);
+				return { error: 'Staff updated, but shop assignments could not be saved.' };
+			}
+		}
 		redirect(303, '/dashboard/staff?updated=1');
 	}
 };

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { scopeBranchIds } from './terminals';
+import { scopeBranchIds, uniqueBranchIds } from './terminals';
+
+describe('uniqueBranchIds', () => {
+	it('dedupes, drops empties, preserves order', () => {
+		expect(uniqueBranchIds(['b1', null, 'b2', 'b1', undefined, ''])).toEqual(['b1', 'b2']);
+		expect(uniqueBranchIds([])).toEqual([]);
+	});
+});
 
 describe('scopeBranchIds', () => {
 	it('returns null (no restriction) for owners and admins', () => {

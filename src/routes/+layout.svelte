@@ -1,13 +1,28 @@
 <script lang="ts">
 	import { navigating } from '$app/stores';
+	import { onMount } from 'svelte';
 	import './layout.css';
-	import favicon from '$lib/assets/favicon.svg';
 
 	let { children } = $props();
+
+	// Boot splash: branded overlay shown briefly on first load, then fades.
+	// (Root layout mounts once per full load — client navigations skip it.)
+	let splashVisible = $state(true);
+	let splashFade = $state(false);
+	onMount(() => {
+		const t1 = setTimeout(() => (splashFade = true), 750);
+		const t2 = setTimeout(() => (splashVisible = false), 1250);
+		if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+			navigator.serviceWorker.register('/sw.js').catch(() => {});
+		}
+		return () => {
+			clearTimeout(t1);
+			clearTimeout(t2);
+		};
+	});
 </script>
 
 <svelte:head>
-	<link rel="icon" href={favicon} />
 	<link rel="preconnect" href="https://fonts.googleapis.com" />
 	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
 	<link
@@ -15,6 +30,14 @@
 		rel="stylesheet"
 	/>
 </svelte:head>
+
+{#if splashVisible}
+	<div class="splash" class:splash-hide={splashFade} aria-hidden="true">
+		<img src="/logo.svg" alt="" class="splash-logo" width="96" height="96" />
+		<p class="splash-name">Biz<span>One</span></p>
+		<div class="splash-bar"></div>
+	</div>
+{/if}
 
 {#if $navigating}
 	<div

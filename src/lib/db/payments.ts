@@ -16,10 +16,14 @@ export async function getPayments(
 		from?: string;
 		to?: string;
 		search?: string;
+		/** Scope to an organisation; legacy untagged rows (org_id null) stay visible. Null shows only untagged rows. */
+		orgId?: string | null;
 	} = {}
 ): Promise<{ data: PaymentRecord[]; total: number }> {
-	const { limit = 20, offset = 0, invoiceId, method, from, to, search } = opts;
+	const { limit = 20, offset = 0, invoiceId, method, from, to, search, orgId } = opts;
 	let q = client.from('payments').select('*', { count: 'exact', head: false });
+	if (orgId) q = q.or(`org_id.eq.${orgId},org_id.is.null`);
+	else q = q.is('org_id', null);
 	if (invoiceId) q = q.eq('invoice_id', invoiceId);
 	if (method) q = q.eq('payment_method', method);
 	if (from) q = q.gte('payment_date', from);
@@ -93,15 +97,20 @@ export async function insertPayment(
 		payment_date?: string;
 		notes?: string;
 		terminal_id?: string | null;
+		/** Every payment belongs to exactly one organisation — required, never null. */
+		org_id: string;
 	}
 ): Promise<{ error: unknown }> {
+	if (!row.org_id?.trim())
+		return { error: new Error('An organisation is required to save a payment.') };
 	const { error } = await client.from('payments').insert({
 		invoice_id: row.invoice_id ?? null,
 		amount: row.amount,
 		payment_method: row.payment_method ?? null,
 		payment_date: row.payment_date ?? new Date().toISOString(),
 		notes: row.notes ?? null,
-		terminal_id: row.terminal_id ?? null
+		terminal_id: row.terminal_id ?? null,
+		org_id: row.org_id
 	});
 	return { error: error ?? null };
 }

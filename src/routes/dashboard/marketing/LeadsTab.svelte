@@ -27,7 +27,6 @@
 	let copiedOrgId = $state(false);
 	let search = $state('');
 	let statusFilter = $state('All');
-	let platformFilter = $state('All');
 	let leadStatusFilter = $state('All');
 	let sortBy = $state<'newest' | 'oldest' | 'name'>('newest');
 	let selected = $state<LeadRecord | null>(null);
@@ -50,7 +49,7 @@
 	let genOpen = $state(false);
 	let genLocation = $state('');
 	let genCategory = $state('all');
-	let genRadius = $state(10);
+	let genRadius = $state<number | ''>('');
 	let genBusy = $state(false);
 	let genResult = $state<string | null>(null);
 	let genError = $state<string | null>(null);
@@ -79,7 +78,7 @@
 				body: JSON.stringify({
 					location: genLocation.trim(),
 					category: genCategory,
-					radiusKm: genRadius
+					radiusKm: genRadius === '' ? undefined : genRadius
 				})
 			});
 			const body = await res.json().catch(() => ({}));
@@ -171,9 +170,6 @@
 		}
 	}
 
-	let platforms = $derived(
-		Array.from(new Set(leads.map((l) => l.source_platform).filter(Boolean) as string[])).sort()
-	);
 	let leadStatuses = $derived(
 		Array.from(new Set(leads.map((l) => l.lead_status).filter(Boolean) as string[])).sort()
 	);
@@ -183,7 +179,6 @@
 		let rows = leads.filter((l) => {
 			if (statusFilter !== 'All' && (l.contact_status ?? 'Not Contacted') !== statusFilter)
 				return false;
-			if (platformFilter !== 'All' && (l.source_platform ?? '') !== platformFilter) return false;
 			if (leadStatusFilter !== 'All' && (l.lead_status ?? '') !== leadStatusFilter) return false;
 			if (!q) return true;
 			return [
@@ -350,14 +345,6 @@
 					{#each CONTACT_STATUSES as s}<option value={s}>{s}</option>{/each}
 				</select>
 				<select
-					bind:value={platformFilter}
-					aria-label="Filter by source platform"
-					class="rounded-xl border border-[var(--border)] bg-white px-3 py-2 text-sm text-[var(--text-secondary)]"
-				>
-					<option value="All">All platforms</option>
-					{#each platforms as p}<option value={p}>{p}</option>{/each}
-				</select>
-				<select
 					bind:value={leadStatusFilter}
 					aria-label="Filter by lead status"
 					class="rounded-xl border border-[var(--border)] bg-white px-3 py-2 text-sm text-[var(--text-secondary)]"
@@ -387,7 +374,6 @@
 						<th class="px-4 py-3 font-medium text-[var(--text-secondary)]">Business</th>
 						<th class="px-4 py-3 font-medium text-[var(--text-secondary)]">Contact</th>
 						<th class="px-4 py-3 font-medium text-[var(--text-secondary)]">Location</th>
-						<th class="px-4 py-3 font-medium text-[var(--text-secondary)]">Source</th>
 						<th class="px-4 py-3 font-medium text-[var(--text-secondary)]">Outreach</th>
 						<th class="px-4 py-3 font-medium text-[var(--text-secondary)]">Added</th>
 					</tr>
@@ -435,20 +421,6 @@
 							</td>
 							<td class="px-4 py-3 text-[var(--text-secondary)]">{locationLabel(lead)}</td>
 							<td class="px-4 py-3">
-								{#if lead.source_platform}<span
-										class="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600"
-										>{lead.source_platform}</span
-									>{/if}
-								{#if lead.source_url}<a
-										href={lead.source_url}
-										target="_blank"
-										rel="noopener noreferrer"
-										onclick={(e) => e.stopPropagation()}
-										class="mt-1 block max-w-[180px] truncate text-xs text-[var(--brand)] hover:underline"
-										title={lead.source_url}>source ↗</a
-									>{/if}
-							</td>
-							<td class="px-4 py-3">
 								<span
 									class="rounded-full px-2 py-0.5 text-xs font-medium {contactStatusColor(
 										lead.contact_status
@@ -468,7 +440,7 @@
 						</tr>
 					{:else}
 						<tr
-							><td colspan="6" class="px-4 py-8 text-center text-sm text-[var(--text-muted)]"
+							><td colspan="5" class="px-4 py-8 text-center text-sm text-[var(--text-muted)]"
 								>No leads match. New extension captures appear here live.</td
 							></tr
 						>
@@ -571,22 +543,6 @@
 
 				<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
 					<div class="rounded-xl bg-[var(--surface)] p-3.5">
-						<p class="text-xs font-medium text-[var(--text-muted)]">Source</p>
-						<p class="mt-0.5 text-sm font-semibold text-[var(--text-primary)]">
-							{selected.source_platform ?? '—'}{#if selected.collection_method}
-								<span class="font-normal text-[var(--text-muted)]"
-									>· {selected.collection_method}</span
-								>{/if}
-						</p>
-						{#if selected.source_url}<a
-								href={selected.source_url}
-								target="_blank"
-								rel="noopener noreferrer"
-								class="mt-1 block text-xs break-all text-[var(--brand)] hover:underline"
-								>{selected.source_url}</a
-							>{/if}
-					</div>
-					<div class="rounded-xl bg-[var(--surface)] p-3.5">
 						<p class="text-xs font-medium text-[var(--text-muted)]">Consent</p>
 						{#if selected.unsubscribed_at}
 							<p class="mt-0.5 text-sm font-semibold text-red-600">Unsubscribed</p>
@@ -607,15 +563,6 @@
 							</p>{/if}
 					</div>
 				</div>
-
-				{#if selected.notes}
-					<div class="rounded-xl bg-[var(--surface)] p-3.5">
-						<p class="text-xs font-medium text-[var(--text-muted)]">Capture notes</p>
-						<p class="mt-1 text-sm whitespace-pre-wrap text-[var(--text-secondary)]">
-							{selected.notes}
-						</p>
-					</div>
-				{/if}
 
 				<!-- BizOne-owned outreach tracking -->
 				<div class="rounded-2xl border border-[var(--border)] p-4">
@@ -790,7 +737,7 @@
 							bind:value={genCategory}
 							class="w-full rounded-xl border border-[var(--border)] px-3 py-2.5 text-sm"
 						>
-							{#each GEN_CATEGORIES as c}
+							{#each GEN_CATEGORIES as c (c.value)}
 								<option value={c.value}>{c.label}</option>
 							{/each}
 						</select>
@@ -799,7 +746,7 @@
 						<label
 							for="gen-radius"
 							class="mb-1 block text-sm font-medium text-[var(--text-primary)]"
-							>Radius (km, max 50)</label
+							>Radius in kilometres (optional)</label
 						>
 						<input
 							id="gen-radius"
@@ -807,8 +754,10 @@
 							bind:value={genRadius}
 							min="1"
 							max="50"
+							placeholder="Default 10"
 							class="w-full rounded-xl border border-[var(--border)] px-3 py-2.5 text-sm"
 						/>
+						<p class="mt-1 text-xs text-[var(--text-muted)]">Leave blank for 10 km (max 50).</p>
 					</div>
 				</div>
 				{#if genError}

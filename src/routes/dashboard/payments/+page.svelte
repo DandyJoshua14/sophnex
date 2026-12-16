@@ -30,6 +30,10 @@
 	let payShopId = $state('');
 	let payTerminalId = $state('');
 	let payTerminalsNote = $state('');
+	// Cash never needs a terminal; other methods require one when the shop
+	// has any available. The shop itself is always required.
+	const isCashMethod = $derived(addMethod === 'Cash');
+	const terminalRequired = $derived(!isCashMethod && payTerminals.length > 0);
 
 	async function loadPayTerminals(branchId: string) {
 		payTerminals = [];
@@ -108,6 +112,14 @@
 		const amount = parseFloat(addAmount);
 		if (isNaN(amount) || amount <= 0) {
 			addError = 'Enter a valid amount greater than zero.';
+			return;
+		}
+		if (!payShopId) {
+			addError = 'Select a shop for this payment.';
+			return;
+		}
+		if (terminalRequired && !payTerminalId) {
+			addError = 'Select a terminal for this payment, or choose Cash.';
 			return;
 		}
 		if (addPaymentType === 'invoice') {
@@ -467,11 +479,12 @@
 				>
 				<select
 					id="add-shop"
+					required
 					bind:value={payShopId}
 					onchange={() => loadPayTerminals(payShopId)}
 					class="w-full rounded-xl border border-[var(--border)] px-3 py-2 text-sm shadow-[var(--shadow-sm)]"
 				>
-					<option value="">All shops</option>
+					<option value="" disabled>Select a shop</option>
 					{#each payShops as s (s.id)}
 						<option value={s.id}>{s.name}</option>
 					{/each}
@@ -480,7 +493,12 @@
 			<div>
 				<label
 					for="add-terminal"
-					class="mb-1 block text-sm font-medium text-[var(--text-secondary)]">Terminal</label
+					class="mb-1 block text-sm font-medium text-[var(--text-secondary)]"
+					>Terminal {isCashMethod
+						? '(optional for cash)'
+						: terminalRequired
+							? '(required)'
+							: '(optional — none available)'}</label
 				>
 				<select
 					id="add-terminal"
@@ -518,7 +536,7 @@
 			>
 			<button
 				type="submit"
-				disabled={addSubmitting}
+				disabled={addSubmitting || !payShopId || (terminalRequired && !payTerminalId)}
 				class="rounded-xl px-4 py-2 text-sm font-semibold text-white shadow-[var(--shadow)] disabled:opacity-60"
 				style="background: linear-gradient(135deg, var(--brand) 0%, var(--brand-light) 100%);"
 				>{addSubmitting ? 'Saving…' : 'Add payment'}</button

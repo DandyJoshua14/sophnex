@@ -5,6 +5,7 @@
 	let terminals = $derived(data.terminals ?? []);
 	let branches = $derived(data.branches ?? []);
 	let busy = $state<string | null>(null);
+	let regKind = $state('physical');
 </script>
 
 <svelte:head>
@@ -41,50 +42,91 @@
 					busy = null;
 				};
 			}}
-			class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5"
+			class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
 		>
-			<input
-				name="label"
-				required
-				placeholder="Label (e.g. POS-01)"
-				disabled={busy === 'create'}
-				class="rounded-xl border border-[var(--border)] bg-white px-3 py-2.5 text-sm disabled:opacity-60"
-			/>
-			<select
-				name="branch_id"
-				disabled={busy === 'create'}
-				class="rounded-xl border border-[var(--border)] bg-white px-3 py-2.5 text-sm disabled:opacity-60"
-			>
-				<option value="">Unassigned shop</option>
-				{#each branches as b}
-					<option value={b.id}>{b.name}</option>
-				{/each}
-			</select>
-			<select
-				name="status"
-				disabled={busy === 'create'}
-				class="rounded-xl border border-[var(--border)] bg-white px-3 py-2.5 text-sm disabled:opacity-60"
-			>
-				<option value="active">Active</option>
-				<option value="inactive">Inactive</option>
-			</select>
-			<select
-				name="kind"
-				disabled={busy === 'create'}
-				title="Physical: POS device on the counter. Virtual: no hardware (manual confirmation)."
-				class="rounded-xl border border-[var(--border)] bg-white px-3 py-2.5 text-sm disabled:opacity-60"
-			>
-				<option value="physical">Physical terminal</option>
-				<option value="virtual">Virtual terminal</option>
-			</select>
-			<button
-				type="submit"
-				disabled={busy === 'create'}
-				class="rounded-xl bg-[var(--brand)] px-4 py-2.5 text-sm font-semibold text-white hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
-			>
-				{busy === 'create' ? 'Registering…' : 'Register'}
-			</button>
+			<div>
+				<label
+					for="terminal-label"
+					class="mb-1 block text-sm font-medium text-[var(--text-secondary)]">Terminal label</label
+				>
+				<input
+					id="terminal-label"
+					name="label"
+					required
+					placeholder="e.g. POS-01"
+					disabled={busy === 'create'}
+					class="w-full rounded-xl border border-[var(--border)] bg-white px-3 py-2.5 text-sm disabled:opacity-60"
+				/>
+			</div>
+			<div>
+				<label
+					for="terminal-status"
+					class="mb-1 block text-sm font-medium text-[var(--text-secondary)]">Status</label
+				>
+				<select
+					id="terminal-status"
+					name="status"
+					disabled={busy === 'create'}
+					class="w-full rounded-xl border border-[var(--border)] bg-white px-3 py-2.5 text-sm disabled:opacity-60"
+				>
+					<option value="active">Active</option>
+					<option value="inactive">Inactive</option>
+				</select>
+			</div>
+			<div>
+				<label
+					for="terminal-kind"
+					class="mb-1 block text-sm font-medium text-[var(--text-secondary)]">Terminal kind</label
+				>
+				<select
+					id="terminal-kind"
+					name="kind"
+					bind:value={regKind}
+					disabled={busy === 'create'}
+					title="Physical: POS device on the counter. Virtual: created on Paystack with a dedicated account number (needs a WhatsApp number)."
+					class="w-full rounded-xl border border-[var(--border)] bg-white px-3 py-2.5 text-sm disabled:opacity-60"
+				>
+					<option value="physical">Physical terminal</option>
+					<option value="virtual">Virtual terminal</option>
+				</select>
+			</div>
+			{#if regKind === 'virtual'}
+				<div>
+					<label
+						for="terminal-whatsapp"
+						class="mb-1 block text-sm font-medium text-[var(--text-secondary)]"
+						>WhatsApp number</label
+					>
+					<input
+						id="terminal-whatsapp"
+						name="whatsapp"
+						type="tel"
+						required
+						inputmode="tel"
+						placeholder="e.g. 0803 123 4567"
+						disabled={busy === 'create'}
+						class="w-full rounded-xl border border-[var(--border)] bg-white px-3 py-2.5 text-sm disabled:opacity-60"
+					/>
+					<p class="mt-1 text-xs text-[var(--text-muted)]">
+						Receives payment alerts on WhatsApp. A Paystack account number is created for this
+						terminal.
+					</p>
+				</div>
+			{/if}
+			<div class="flex items-end">
+				<button
+					type="submit"
+					disabled={busy === 'create'}
+					class="rounded-xl bg-[var(--brand)] px-4 py-2.5 text-sm font-semibold text-white hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
+				>
+					{busy === 'create' ? 'Registering…' : 'Register'}
+				</button>
+			</div>
 		</form>
+		<p class="mt-3 text-xs text-[var(--text-muted)]">
+			New terminals start unassigned. Only organisation owners assign them to a shop afterwards
+			(Shop column below).
+		</p>
 	</div>
 
 	<div class="mt-6 overflow-hidden rounded-2xl border border-[var(--border)] bg-white">
@@ -103,33 +145,47 @@
 					{#each terminals as t}
 						{@const busyKey = `row-${t.id}`}
 						<tr class="border-b border-[var(--border)] last:border-0">
-							<td class="px-4 py-3 font-mono font-semibold text-[var(--text-primary)]">{t.label}</td
-							>
 							<td class="px-4 py-3">
-								<form
-									method="POST"
-									action="?/assign"
-									use:enhance={() => {
-										busy = busyKey;
-										return async ({ update }) => {
-											await update();
-											busy = null;
-										};
-									}}
-								>
-									<input type="hidden" name="id" value={t.id} />
-									<select
-										name="branch_id"
-										onchange={(e) => (e.currentTarget.form as HTMLFormElement).requestSubmit()}
-										disabled={busy === busyKey}
-										class="rounded-lg border border-[var(--border)] bg-white px-2 py-1 text-xs disabled:opacity-60"
+								<span class="font-mono font-semibold text-[var(--text-primary)]">{t.label}</span>
+								{#if t.virtual_account_number}
+									<span
+										class="block font-mono text-[11px] text-[var(--text-muted)]"
+										title="Paystack dedicated account number"
 									>
-										<option value="" selected={!t.branch_id}>Unassigned</option>
-										{#each branches as b}
-											<option value={b.id} selected={t.branch_id === b.id}>{b.name}</option>
-										{/each}
-									</select>
-								</form>
+										{t.virtual_account_number}
+									</span>
+								{/if}
+							</td>
+							<td class="px-4 py-3">
+								{#if data.canAssignTerminal}
+									<form
+										method="POST"
+										action="?/assign"
+										use:enhance={() => {
+											busy = busyKey;
+											return async ({ update }) => {
+												await update();
+												busy = null;
+											};
+										}}
+									>
+										<input type="hidden" name="id" value={t.id} />
+										<select
+											name="branch_id"
+											aria-label="Assign terminal to shop"
+											onchange={(e) => (e.currentTarget.form as HTMLFormElement).requestSubmit()}
+											disabled={busy === busyKey}
+											class="rounded-lg border border-[var(--border)] bg-white px-2 py-1 text-xs disabled:opacity-60"
+										>
+											<option value="" selected={!t.branch_id}>Unassigned</option>
+											{#each branches as b (b.id)}
+												<option value={b.id} selected={t.branch_id === b.id}>{b.name}</option>
+											{/each}
+										</select>
+									</form>
+								{:else}
+									<span class="text-sm text-[var(--text-secondary)]">{t.branch_name}</span>
+								{/if}
 							</td>
 							<td class="px-4 py-3">
 								<span

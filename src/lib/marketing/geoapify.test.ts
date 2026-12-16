@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { LEAD_CATEGORIES, leadDedupeKey, mapPlaceToLead } from './geoapify';
+import {
+	LEAD_CATEGORIES,
+	isAreaPoint,
+	leadDedupeKey,
+	mapPlaceToLead,
+	planPlacesSearch,
+	type GeoPoint
+} from './geoapify';
 
 describe('LEAD_CATEGORIES', () => {
 	it('has a default bucket plus specific types', () => {
@@ -14,6 +21,42 @@ describe('LEAD_CATEGORIES', () => {
 				expect(code).toMatch(/^[a-z_]+(\.[a-z_]+)*$/);
 			}
 		}
+	});
+});
+
+describe('planPlacesSearch', () => {
+	const texas: GeoPoint = {
+		lon: -99.33,
+		lat: 31.47,
+		label: 'Texas, United States of America',
+		placeId: '51abc',
+		resultType: 'administrative'
+	};
+
+	it('uses the named boundary first when radius is omitted', () => {
+		const plans = planPlacesSearch(texas, null);
+		expect(plans[0]).toContain('filter=place:51abc');
+		expect(plans.at(-1)).toBe('bias=proximity:-99.33,31.47');
+	});
+
+	it('hard-circles first when a radius is given, then widens, then proximity', () => {
+		const plans = planPlacesSearch(texas, 10);
+		expect(plans[0]).toContain('filter=circle:-99.33,31.47,10000');
+		expect(plans.some((p) => p.includes('filter=circle:-99.33,31.47,25000'))).toBe(true);
+		expect(plans.at(-1)).toBe('bias=proximity:-99.33,31.47');
+	});
+
+	it('falls back to the default circle for street-level results', () => {
+		const street: GeoPoint = { lon: 3.37, lat: 6.45, label: 'Some Street', resultType: 'street' };
+		const plans = planPlacesSearch(street, null);
+		expect(plans[0]).toContain('filter=circle:3.37,6.45,10000');
+		expect(plans.some((p) => p.includes('filter=place:'))).toBe(false);
+	});
+
+	it('classifies area points by result type', () => {
+		expect(isAreaPoint(texas)).toBe(true);
+		expect(isAreaPoint({ ...texas, resultType: 'street' })).toBe(false);
+		expect(isAreaPoint({ lon: 0, lat: 0, label: 'x' })).toBe(false);
 	});
 });
 
@@ -41,7 +84,7 @@ describe('mapPlaceToLead', () => {
 			website_url: 'https://acme.example',
 			created_by: 'org-1'
 		});
-		expect(lead?.notes).toContain('abc123');
+		expect(lead?.notes).toBe('Acme Bakery, Lagos, Nigeria');
 	});
 
 	it('rejects unnamed or generic places', () => {

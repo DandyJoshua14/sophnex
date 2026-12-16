@@ -6,6 +6,27 @@ import { getUserMemberships, resolveActiveOrgId, getRoleForOrg } from '$lib/orga
 import { canWrite } from '$lib/organisations/roles';
 import { friendlyError } from '$lib/ui/friendly-error';
 import type { InvoiceDetails } from '$lib/invoice/types';
+import type { RequestEvent } from '@sveltejs/kit';
+
+export async function load(event: RequestEvent) {
+	const supabase = createClient(event);
+	const {
+		data: { user }
+	} = await supabase.auth.getUser();
+	if (!user) return { virtualTerminals: [] as { id: string; label: string }[] };
+	const admin = createAdminClient();
+	const memberships = await getUserMemberships(admin, user.id);
+	const activeOrgId = resolveActiveOrgId(event.cookies.get('active_org'), memberships as never);
+	if (!activeOrgId) return { virtualTerminals: [] as { id: string; label: string }[] };
+	const { data } = await admin
+		.from('terminals')
+		.select('id, label')
+		.eq('org_id', activeOrgId)
+		.eq('kind', 'virtual')
+		.eq('status', 'active')
+		.order('label');
+	return { virtualTerminals: (data ?? []) as { id: string; label: string }[] };
+}
 
 export const actions = {
 	create: async (event) => {
@@ -34,6 +55,18 @@ export const actions = {
 		if (!canWrite(getRoleForOrg(memberships as never, activeOrgId))) {
 			return fail(403, { error: 'Your role cannot create invoices.' });
 		}
+		const virtualTerminalId = formData.get('virtual_terminal_id')?.toString().trim() || null;
+		if (virtualTerminalId) {
+			const { data: vt } = await admin
+				.from('terminals')
+				.select('id')
+				.eq('id', virtualTerminalId)
+				.eq('org_id', activeOrgId)
+				.eq('kind', 'virtual')
+				.eq('status', 'active')
+				.maybeSingle();
+			if (!vt) return fail(400, { error: 'Unknown or inactive virtual terminal.' });
+		}
 		let id: string;
 		try {
 			id = await getNextInvoiceId(admin);
@@ -41,7 +74,7 @@ export const actions = {
 			console.error(e);
 			return fail(500, { error: 'Failed to generate invoice ID' });
 		}
-		let result = await insertInvoice(admin, id, details, 'unpaid', activeOrgId);
+		let result = await insertInvoice(admin, id, details, 'unpaid', activeOrgId, virtualTerminalId);
 		if (result.error && isDuplicateKeyError(result.error)) {
 			// Same-day ID race (e.g. double submit): regenerate once and retry.
 			console.error('Invoice ID collision, retrying:', result.error);
@@ -51,7 +84,7 @@ export const actions = {
 				console.error(e);
 				return fail(500, { error: 'Failed to generate invoice ID' });
 			}
-			result = await insertInvoice(admin, id, details, 'unpaid', activeOrgId);
+			result = await insertInvoice(admin, id, details, 'unpaid', activeOrgId, virtualTerminalId);
 		}
 		if (result.error) {
 			console.error(result.error);

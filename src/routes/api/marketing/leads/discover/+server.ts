@@ -7,12 +7,11 @@ import {
 	LEAD_CATEGORIES,
 	MAX_RADIUS_KM,
 	MAX_RESULTS,
-	DEFAULT_RADIUS_KM,
 	fetchPlaceDetails,
+	findPlacesNear,
 	geocodeLocation,
 	leadDedupeKey,
-	mapPlaceToLead,
-	searchPlaces
+	mapPlaceToLead
 } from '$lib/marketing/geoapify';
 
 /**
@@ -46,17 +45,25 @@ export const POST: RequestHandler = async (event) => {
 		.trim()
 		.slice(0, 200);
 	const category = String(body.category ?? 'all');
-	let radiusKm = Number(body.radiusKm ?? DEFAULT_RADIUS_KM);
 	if (!location) return json({ error: 'Enter a location (city or area).' }, { status: 400 });
 	if (!Object.hasOwn(LEAD_CATEGORIES, category)) {
 		return json({ error: 'Unknown business category.' }, { status: 400 });
 	}
-	if (!Number.isFinite(radiusKm)) radiusKm = DEFAULT_RADIUS_KM;
-	radiusKm = Math.min(MAX_RADIUS_KM, Math.max(1, Math.floor(radiusKm)));
+	// Radius is optional: omitted -> null (area-aware search in findPlacesNear);
+	// provided -> clamped hard circle first, widening only if it comes back empty.
+	const radiusProvided =
+		body.radiusKm !== undefined && body.radiusKm !== null && body.radiusKm !== '';
+	let radiusKm: number | null = null;
+	if (radiusProvided) {
+		const parsed = Number(body.radiusKm);
+		if (Number.isFinite(parsed)) {
+			radiusKm = Math.min(MAX_RADIUS_KM, Math.max(1, Math.floor(parsed)));
+		}
+	}
 
 	try {
 		const point = await geocodeLocation(location);
-		const places = await searchPlaces(point, LEAD_CATEGORIES[category], radiusKm, MAX_RESULTS);
+		const places = await findPlacesNear(point, LEAD_CATEGORIES[category], radiusKm, MAX_RESULTS);
 
 		const details = await Promise.all(
 			places.map((p) => fetchPlaceDetails(p.place_id).catch(() => null))
@@ -65,27 +72,34 @@ export const POST: RequestHandler = async (event) => {
 			.map((p, i) => mapPlaceToLead(p, details[i], activeOrgId))
 			.filter((d): d is NonNullable<typeof d> => d !== null);
 
-		// Dedupe against this org's existing leads (website host or name+city).
+		// Dedupe against this org's existing leads (website host or name+city,
+		// plus email — the table carries a global unique constraint on email,
+		// so a cross-org email collision must also be skipped, not fail).
+		const emailKey = (e?: string | null) => (e?.trim() ? `email:${e.trim().toLowerCase()}` : null);
 		const { data: existing } = await admin
 			.from('marketing_list')
-			.select('website_url, business_name, city')
+			.select('website_url, business_name, city, email')
 			.eq('created_by', activeOrgId)
 			.limit(2000);
-		const seen = new Set(
-			(
-				(existing ?? []) as {
-					website_url?: string | null;
-					business_name?: string;
-					city?: string | null;
-				}[]
-			)
-				.map(leadDedupeKey)
-				.filter((k): k is string => !!k)
-		);
+		const seen = new Set<string>();
+		for (const row of (existing ?? []) as {
+			website_url?: string | null;
+			business_name?: string;
+			city?: string | null;
+			email?: string | null;
+		}[]) {
+			const k = leadDedupeKey(row);
+			if (k) seen.add(k);
+			const ek = emailKey(row.email);
+			if (ek) seen.add(ek);
+		}
 		const fresh = drafts.filter((d) => {
 			const key = leadDedupeKey(d);
 			if (!key || seen.has(key)) return false;
+			const ek = emailKey(d.email);
+			if (ek && seen.has(ek)) return false;
 			seen.add(key);
+			if (ek) seen.add(ek);
 			return true;
 		});
 
@@ -108,12 +122,20 @@ export const POST: RequestHandler = async (event) => {
 				notes: d.notes,
 				created_by: d.created_by
 			}));
-			const { data: inserted, error } = await admin
-				.from('marketing_list')
-				.insert(rows)
-				.select('id');
-			if (error) throw new Error(`Could not save generated leads: ${error.message}`);
-			added = (inserted ?? []).length;
+			// Per-row inserts: one duplicate (e.g. the global email-unique
+			// constraint hit by another org's lead) must not sink the batch.
+			for (const row of rows) {
+				const { error } = await admin.from('marketing_list').insert(row).select('id');
+				if (error) {
+					console.warn(
+						'Skipping generated lead (probably a duplicate key):',
+						row.business_name,
+						error.message
+					);
+					continue;
+				}
+				added += 1;
+			}
 		}
 
 		return json({

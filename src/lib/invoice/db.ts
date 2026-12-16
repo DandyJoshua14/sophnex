@@ -91,7 +91,9 @@ export async function insertInvoice(
 	details: InvoiceDetails,
 	status: InvoiceStatus,
 	/** Every invoice belongs to exactly one organisation — required, never null. */
-	orgId: string
+	orgId: string,
+	/** Optional Paystack virtual terminal whose account number shows on the invoice. */
+	virtualTerminalId?: string | null
 ): Promise<{ error: unknown }> {
 	if (!orgId?.trim())
 		return { error: new Error('An organisation is required to save an invoice.') };
@@ -104,7 +106,8 @@ export async function insertInvoice(
 		status,
 		total_amount: details.total,
 		updated_at: new Date().toISOString(),
-		org_id: orgId
+		org_id: orgId,
+		virtual_terminal_id: virtualTerminalId ?? null
 	};
 	const { error } = await client.from('invoices').insert(row);
 	return { error: error ?? null } as { error: unknown };
@@ -148,7 +151,12 @@ export async function updateInvoice(
 	client: SupabaseClient,
 	id: string,
 	details: InvoiceDetails,
-	status?: InvoiceStatus
+	status?: InvoiceStatus,
+	/**
+	 * Virtual terminal assignment. Undefined leaves the current assignment
+	 * untouched; a string assigns it; null clears it.
+	 */
+	virtualTerminalId?: string | null
 ): Promise<{ error: unknown }> {
 	const existing = await getInvoice(client, id);
 	if (!existing) return { error: new Error('Invoice not found') };
@@ -161,7 +169,8 @@ export async function updateInvoice(
 			client_email: details.client.email,
 			status: status ?? existing.status,
 			total_amount: details.total,
-			updated_at: new Date().toISOString()
+			updated_at: new Date().toISOString(),
+			...(virtualTerminalId !== undefined ? { virtual_terminal_id: virtualTerminalId } : {})
 		})
 		.eq('id', id);
 

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="bizone-bg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#160a5e"/>
+      <stop offset="0.55" stop-color="#090138"/>
+      <stop offset="1" stop-color="#5b3df5"/>
+    </linearGradient>
+    <mask id="bizone-counters">
+      <rect width="64" height="64" fill="#fff"/>
+      <circle cx="31" cy="21" r="4" fill="#000"/>
+      <circle cx="32" cy="41" r="5.5" fill="#000"/>
+    </mask>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#bizone-bg)"/>
+  <path d="M20 12h15a9 9 0 0 1 0 18h-2a11 11 0 0 1 0 22H20V12Z" fill="#fff" mask="url(#bizone-counters)"/>
+  <circle cx="48" cy="12" r="3.4" fill="#2ee6a8"/>
+</svg>

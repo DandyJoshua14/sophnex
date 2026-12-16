@@ -1,6 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { createAdminClient, createClient } from '$lib/supabase/server';
-import { insertStaff } from '$lib/db/staff';
+import { insertStaff, setStaffBranches } from '$lib/db/staff';
 import { getUserMemberships, resolveActiveOrgId, getRoleForOrg } from '$lib/organisations/orgs';
 import { canWrite, canManageMembers } from '$lib/organisations/roles';
 import { friendlyError } from '$lib/ui/friendly-error';
@@ -43,26 +43,39 @@ export const actions = {
 		if (!canWrite(getRoleForOrg(memberships as never, activeOrgId))) {
 			return fail(403, { error: 'Your role cannot add staff.' });
 		}
-		// Only owners/admins assign staff to a shop; members leave it unset.
-		const branch_id = String(formData.get('branch_id') ?? '') || null;
-		if (branch_id && !canManageMembers(getRoleForOrg(memberships as never, activeOrgId))) {
-			return fail(403, { error: 'Only owners and admins can assign shops.' });
-		}
-		if (branch_id) {
-			const admin = createAdminClient();
-			const { data: branch } = await admin
+		// Only owners/admins assign staff to shops; a staffer may belong to
+		// several shops (first checked becomes the primary branch_id).
+		const branchIds = [
+			...new Set(
+				formData
+					.getAll('branch_ids')
+					.map((v) => String(v).trim())
+					.filter(Boolean)
+			)
+		];
+		const admin = createAdminClient();
+		if (branchIds.length > 0) {
+			if (!canManageMembers(getRoleForOrg(memberships as never, activeOrgId))) {
+				return fail(403, { error: 'Only owners and admins can assign shops.' });
+			}
+			const { data: found } = await admin
 				.from('branches')
 				.select('id')
-				.eq('id', branch_id)
 				.eq('org_id', activeOrgId)
-				.maybeSingle();
-			if (!branch) return fail(400, { error: 'Unknown shop.' });
+				.in('id', branchIds);
+			if ((found ?? []).length !== branchIds.length) return fail(400, { error: 'Unknown shop.' });
+		}
+		const branch_id = branchIds[0] ?? null;
+		const whatsapp_number = formData.get('whatsapp_number')?.toString()?.trim() || null;
+		if (whatsapp_number && !/^\+?[0-9\s-]{7,}$/.test(whatsapp_number)) {
+			return fail(400, { error: 'Enter a valid WhatsApp number.' });
 		}
 		const { id, error } = await insertStaff(supabase, {
 			full_name,
 			role: formData.get('role')?.toString()?.trim() || null,
 			email: formData.get('email')?.toString()?.trim() || null,
 			phone: formData.get('phone')?.toString()?.trim() || null,
+			whatsapp_number,
 			salary: salaryVal ?? null,
 			employment_type:
 				(formData.get('employment_type') as 'full-time' | 'part-time' | 'contract') || null,
@@ -73,6 +86,10 @@ export const actions = {
 		if (error) {
 			console.error(error);
 			return fail(500, { error: friendlyError(error, 'Failed to create') });
+		}
+		if (id && branchIds.length > 0) {
+			const { error: linkError } = await setStaffBranches(admin, id, branchIds);
+			if (linkError) console.error('Failed to save staff shop assignments:', linkError);
 		}
 		redirect(303, '/dashboard/staff?added=1');
 	}

@@ -4,11 +4,19 @@ import { insertPayment, getTotalPaidForInvoice } from '$lib/db/payments';
 import { updateInvoiceStatus } from '$lib/invoice/db';
 import { getUserMemberships, resolveActiveOrgId, getRoleForOrg } from '$lib/organisations/orgs';
 import { canWrite, canManageMembers, type OrgRole } from '$lib/organisations/roles';
-import { getVisibleTerminals } from '$lib/db/terminals';
+import { getVisibleTerminals, staffBranchIds } from '$lib/db/terminals';
+import { notifyStaffPaymentAlert } from '$lib/notifications/whatsapp';
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 
-/** Validate an optional terminal choice: exists, org-scoped, active, visible to the caller. */
+/**
+ * Validate shop + terminal for a payment.
+ * Rules: a shop is always required. Cash needs no terminal. Any other
+ * method must use a terminal when one is available for the shop — unless
+ * none is available (small shops without a terminal can still record
+ * transfers). Provided terminals must be org-scoped, active, assigned to
+ * the chosen shop, and visible to the caller.
+ */
 async function resolveTerminalId(
 	admin: ReturnType<typeof createAdminClient>,
 	args: {
@@ -17,9 +25,49 @@ async function resolveTerminalId(
 		orgId: string;
 		role: OrgRole | null;
 		userEmail: string;
+		method: string;
 	}
 ): Promise<{ terminalId?: string | null; error?: ReturnType<typeof json> }> {
-	if (!args.terminalId) return { terminalId: null };
+	const branchId = args.branchId;
+	if (!branchId) {
+		return { error: json({ error: 'Select a shop for this payment.' }, { status: 400 }) };
+	}
+	const { data: branch } = await admin
+		.from('branches')
+		.select('id')
+		.eq('id', branchId)
+		.eq('org_id', args.orgId)
+		.maybeSingle();
+	if (!branch) return { error: json({ error: 'Unknown shop.' }, { status: 400 }) };
+
+	if (!canManageMembers(args.role)) {
+		const mine = await staffBranchIds(admin, args.orgId, args.userEmail);
+		if (!mine.includes(branchId)) {
+			return {
+				error: json({ error: 'That shop is not assigned to you.' }, { status: 403 })
+			};
+		}
+	}
+
+	const isCash = args.method.trim().toLowerCase() === 'cash';
+	const available = await getVisibleTerminals(admin, {
+		orgId: args.orgId,
+		role: args.role,
+		userEmail: args.userEmail,
+		branchId
+	});
+
+	if (!args.terminalId) {
+		if (!isCash && available.length > 0) {
+			return {
+				error: json(
+					{ error: 'Select a terminal for this payment, or choose Cash.' },
+					{ status: 400 }
+				)
+			};
+		}
+		return { terminalId: null };
+	}
 	const { data: terminal } = await admin
 		.from('terminals')
 		.select('id, org_id, branch_id, status')
@@ -37,26 +85,12 @@ async function resolveTerminalId(
 	if (t.status !== 'active') {
 		return { error: json({ error: 'Terminal is not active.' }, { status: 400 }) };
 	}
-	if (args.branchId) {
-		const { data: branch } = await admin
-			.from('branches')
-			.select('id')
-			.eq('id', args.branchId)
-			.eq('org_id', args.orgId)
-			.maybeSingle();
-		if (!branch) return { error: json({ error: 'Unknown shop.' }, { status: 400 }) };
-		if (t.branch_id !== args.branchId) {
-			return { error: json({ error: 'Terminal is not assigned to that shop.' }, { status: 400 }) };
-		}
+	if (t.branch_id !== branchId) {
+		return { error: json({ error: 'Terminal is not assigned to that shop.' }, { status: 400 }) };
 	}
 	// Visibility rule: non-managers may only use their own shop's terminals.
 	if (!canManageMembers(args.role)) {
-		const visible = await getVisibleTerminals(admin, {
-			orgId: args.orgId,
-			role: args.role,
-			userEmail: args.userEmail
-		});
-		if (!visible.some((v) => v.id === args.terminalId)) {
+		if (!available.some((v) => v.id === args.terminalId)) {
 			return { error: json({ error: 'Terminal is not assigned to your shop.' }, { status: 403 }) };
 		}
 	}
@@ -89,34 +123,58 @@ export const POST: RequestHandler = async (event) => {
 		data: { user }
 	} = await supabase.auth.getUser();
 	if (!user) return json({ error: 'Sign in to record payments.' }, { status: 401 });
-	const memberships = await getUserMemberships(supabase, user.id);
+	const admin = createAdminClient();
+	const memberships = await getUserMemberships(admin, user.id);
 	const activeOrgId = resolveActiveOrgId(event.cookies.get('active_org'), memberships as never);
 	const role = getRoleForOrg(memberships as never, activeOrgId);
 	if (!activeOrgId || !canWrite(role)) {
 		return json({ error: 'Your role cannot record payments.' }, { status: 403 });
 	}
 
-	const admin = createAdminClient();
 	const { terminalId: validatedTerminalId, error: terminalError } = await resolveTerminalId(admin, {
 		terminalId: body.terminal_id?.trim() || null,
 		branchId: body.branch_id?.trim() || null,
 		orgId: activeOrgId,
 		role,
-		userEmail: user.email ?? ''
+		userEmail: user.email ?? '',
+		method: String(body.payment_method ?? '')
 	});
 	if (terminalError) return terminalError;
+
+	// WhatsApp alert to the shop's staff when a terminal payment lands.
+	// Best-effort: never fails the payment itself.
+	const notifyTerminalPayment = async (paidInvoiceId: string | null) => {
+		if (!validatedTerminalId) return;
+		const { data: term } = await admin
+			.from('terminals')
+			.select('label')
+			.eq('id', validatedTerminalId)
+			.maybeSingle();
+		await notifyStaffPaymentAlert(admin, {
+			orgId: activeOrgId,
+			branchId: body.branch_id?.trim() || null,
+			terminalLabel: (term as { label?: string } | null)?.label ?? null,
+			amount,
+			method: body.payment_method ?? null,
+			invoiceId: paidInvoiceId
+		}).catch(() => 0);
+	};
 
 	if (payment_type === 'invoice') {
 		const invoice_id = body.invoice_id?.trim();
 		if (!invoice_id)
 			return json({ error: 'Invoice ID is required for invoice payments' }, { status: 400 });
 
-		const invoice = await getInvoice(supabase, invoice_id);
+		const invoice = await getInvoice(admin, invoice_id);
 		if (!invoice)
 			return json(
 				{ error: 'Invoice not found. Check the invoice ID and try again.' },
 				{ status: 404 }
 			);
+		const invoiceOrg = (invoice as { org_id?: string | null }).org_id ?? null;
+		if (invoiceOrg && invoiceOrg !== activeOrgId) {
+			return json({ error: 'Invoice belongs to another organisation.' }, { status: 403 });
+		}
 
 		if (invoice.status === 'paid') {
 			return json(
@@ -126,7 +184,7 @@ export const POST: RequestHandler = async (event) => {
 		}
 
 		const total = Number(invoice.total_amount ?? 0);
-		const totalPaid = await getTotalPaidForInvoice(supabase, invoice_id);
+		const totalPaid = await getTotalPaidForInvoice(admin, invoice_id);
 		const remaining = Math.round((total - totalPaid) * 100) / 100;
 		if (remaining <= 0) {
 			return json(
@@ -148,12 +206,13 @@ export const POST: RequestHandler = async (event) => {
 			);
 		}
 
-		const { error } = await insertPayment(supabase, {
+		const { error } = await insertPayment(admin, {
 			invoice_id,
 			amount,
 			payment_method: body.payment_method,
 			notes: body.notes,
-			terminal_id: validatedTerminalId ?? null
+			terminal_id: validatedTerminalId ?? null,
+			org_id: invoiceOrg ?? activeOrgId
 		});
 		if (error) {
 			const message = error instanceof Error ? error.message : String(error);
@@ -162,22 +221,25 @@ export const POST: RequestHandler = async (event) => {
 
 		const newTotalPaid = totalPaid + amount;
 		if (newTotalPaid >= total - 0.01) {
-			await updateInvoiceStatus(supabase, invoice_id, 'paid');
+			await updateInvoiceStatus(admin, invoice_id, 'paid');
 		}
+		await notifyTerminalPayment(invoice_id);
 		return json({ ok: true });
 	}
 
 	// General payment: no invoice
-	const { error } = await insertPayment(supabase, {
+	const { error } = await insertPayment(admin, {
 		invoice_id: null,
 		amount,
 		payment_method: body.payment_method,
 		notes: body.notes,
-		terminal_id: validatedTerminalId ?? null
+		terminal_id: validatedTerminalId ?? null,
+		org_id: activeOrgId
 	});
 	if (error) {
 		const message = error instanceof Error ? error.message : String(error);
 		return json({ error: message || 'Failed to record payment' }, { status: 500 });
 	}
+	await notifyTerminalPayment(null);
 	return json({ ok: true });
 };

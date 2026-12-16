@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="theme-color" content="#090138" />
+		<title>BizOne — You're offline</title>
+		<link rel="icon" href="/logo.svg" />
+		<style>
+			body {
+				margin: 0;
+				min-height: 100vh;
+				display: grid;
+				place-items: center;
+				background: linear-gradient(160deg, #0a0a14, #090138 60%, #050028);
+				color: #f1f0f8;
+				font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+				text-align: center;
+				padding: 1.5rem;
+			}
+			img {
+				width: 84px;
+				height: 84px;
+				border-radius: 20px;
+				box-shadow: 0 0 40px rgba(124, 92, 255, 0.45);
+			}
+			h1 {
+				margin: 1.2rem 0 0.5rem;
+				font-size: 1.4rem;
+			}
+			p {
+				margin: 0;
+				color: #b9b7cc;
+				max-width: 22rem;
+			}
+			button {
+				margin-top: 1.4rem;
+				padding: 0.65rem 1.4rem;
+				border: 0;
+				border-radius: 0.75rem;
+				background: #5b3df5;
+				color: #fff;
+				font-weight: 600;
+				cursor: pointer;
+			}
+		</style>
+	</head>
+	<body>
+		<main>
+			<img src="/logo.svg" alt="BizOne" />
+			<h1>You're offline</h1>
+			<p>BizOne needs a connection to load fresh data. Check your internet and try again.</p>
+			<button onclick="location.reload()">Retry</button>
+		</main>
+	</body>
+</html>

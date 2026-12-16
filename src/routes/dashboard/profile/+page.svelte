@@ -8,6 +8,39 @@
 	let replaying = $state(false);
 	let replayNotice = $state<string | null>(null);
 
+	// Banking details (owner-set, shown on invoices when no virtual
+	// terminal is assigned). Verify resolves the holder name via Paystack.
+	let bankCode = $state(data.org?.bank_code ?? '');
+	let bankNumber = $state(data.org?.bank_account_number ?? '');
+	let resolvedName = $state(data.org?.bank_account_name ?? '');
+	let verifying = $state(false);
+	let verifyError = $state('');
+	const selectedBankName = $derived(
+		(data.banks ?? []).find((b: { code: string }) => b.code === bankCode)?.name ?? ''
+	);
+
+	async function verifyAccount() {
+		verifyError = '';
+		resolvedName = '';
+		if (!bankCode || !/^\d{10}$/.test(bankNumber.trim())) {
+			verifyError = 'Select a bank and enter a 10-digit account number first.';
+			return;
+		}
+		verifying = true;
+		try {
+			const res = await fetch(
+				`/api/paystack/resolve-account?bank_code=${encodeURIComponent(bankCode)}&account_number=${encodeURIComponent(bankNumber.trim())}`
+			);
+			const body = await res.json().catch(() => ({}));
+			if (!res.ok) throw new Error(body.error || 'Verification failed.');
+			resolvedName = body.account_name ?? '';
+		} catch (e) {
+			verifyError = e instanceof Error ? e.message : 'Verification failed.';
+		} finally {
+			verifying = false;
+		}
+	}
+
 	async function replayTours() {
 		replaying = true;
 		replayNotice = null;
@@ -143,6 +176,115 @@
 			<p class="text-sm text-[var(--text-muted)]">No organisation linked yet.</p>
 		{/if}
 	</div>
+	{#if data.org}
+		<div class="rounded-2xl border border-[var(--border)] bg-white p-6" data-tour="banking">
+			<h2 class="mb-1 text-sm font-semibold text-[var(--text-primary)]">Banking details</h2>
+			<p class="mb-4 text-xs text-[var(--text-muted)]">
+				Shown on invoices that aren't assigned a virtual terminal. Only the organisation owner can
+				change these.
+			</p>
+			{#if data.org.bank_account_number}
+				<dl class="mb-4 space-y-2 text-sm">
+					<div class="flex gap-3">
+						<dt class="w-28 shrink-0 text-[var(--text-muted)]">Bank</dt>
+						<dd class="text-[var(--text-primary)]">
+							{data.org.bank_name ?? data.org.bank_code ?? '—'}
+						</dd>
+					</div>
+					<div class="flex gap-3">
+						<dt class="w-28 shrink-0 text-[var(--text-muted)]">Account number</dt>
+						<dd class="font-mono text-[var(--text-primary)]">{data.org.bank_account_number}</dd>
+					</div>
+					{#if data.org.bank_account_name}
+						<div class="flex gap-3">
+							<dt class="w-28 shrink-0 text-[var(--text-muted)]">Account name</dt>
+							<dd class="text-[var(--text-primary)]">{data.org.bank_account_name}</dd>
+						</div>
+					{/if}
+				</dl>
+			{:else}
+				<p class="mb-4 text-sm text-[var(--text-muted)]">No banking details saved yet.</p>
+			{/if}
+			{#if data.isOwner}
+				<form method="POST" action="?/updateBanking" use:enhance class="space-y-3">
+					<div>
+						<label
+							for="bank-code"
+							class="mb-1 block text-sm font-medium text-[var(--text-secondary)]">Bank</label
+						>
+						<select
+							id="bank-code"
+							name="bank_code"
+							bind:value={bankCode}
+							onchange={() => (resolvedName = '')}
+							disabled={data.banksUnavailable}
+							class="w-full rounded-xl border border-[var(--border)] bg-white px-3 py-2.5 text-sm disabled:opacity-60"
+						>
+							<option value="">Select a Nigerian bank</option>
+							{#each data.banks ?? [] as b (b.code)}
+								<option value={b.code}>{b.name}</option>
+							{/each}
+						</select>
+						<input type="hidden" name="bank_name" value={selectedBankName} />
+						{#if data.banksUnavailable}
+							<p class="mt-1 text-xs text-amber-700">
+								Bank list unavailable right now — try again shortly.
+							</p>
+						{/if}
+					</div>
+					<div>
+						<label
+							for="bank-number"
+							class="mb-1 block text-sm font-medium text-[var(--text-secondary)]"
+							>Account number</label
+						>
+						<div class="flex gap-2">
+							<input
+								id="bank-number"
+								name="account_number"
+								type="text"
+								inputmode="numeric"
+								maxlength="10"
+								bind:value={bankNumber}
+								oninput={() => (resolvedName = '')}
+								placeholder="10-digit account number"
+								class="flex-1 rounded-xl border border-[var(--border)] bg-white px-3 py-2.5 text-sm"
+							/>
+							<button
+								type="button"
+								onclick={verifyAccount}
+								disabled={verifying || !bankCode || !/^\d{10}$/.test(bankNumber.trim())}
+								class="shrink-0 rounded-xl border border-[var(--border)] px-4 py-2 text-sm font-medium text-[var(--text-secondary)] hover:bg-[var(--surface)] disabled:opacity-60"
+							>
+								{verifying ? 'Verifying…' : 'Verify account'}
+							</button>
+						</div>
+						{#if resolvedName}
+							<p class="mt-1 text-sm font-medium text-emerald-700">✓ {resolvedName}</p>
+						{/if}
+						{#if verifyError}
+							<p class="mt-1 text-sm text-red-600">{verifyError}</p>
+						{/if}
+					</div>
+					<div class="flex gap-2">
+						<button
+							type="submit"
+							class="rounded-xl bg-[var(--brand)] px-4 py-2.5 text-sm font-semibold text-white hover:opacity-95"
+							>Save banking details</button
+						>
+					</div>
+					<p class="text-[11px] text-[var(--text-muted)]">
+						Leave both fields empty and save to clear the saved details.
+					</p>
+				</form>
+			{:else}
+				<p class="text-xs text-[var(--text-muted)]">
+					Only the organisation owner can update banking details.
+				</p>
+			{/if}
+		</div>
+	{/if}
+
 	<div class="rounded-2xl border border-[var(--border)] bg-white p-6" data-tour="replay-tours">
 		<h2 class="mb-1 text-sm font-semibold text-[var(--text-primary)]">Page tours</h2>
 		<p class="mb-4 text-xs text-[var(--text-muted)]">
